@@ -173,7 +173,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | Photo upload | [app/api/upload/route.ts](app/api/upload/route.ts) — requireUser + 매직 바이트 판별(JPEG·PNG·WebP·GIF·HEIC) + 4MB, `supabaseAdmin()` |
 | 발송 PDF 보관 | [lib/sent-pdf.ts](lib/sent-pdf.ts) (server-only, 비공개 버킷 입출력) · [lib/sent-pdf-path.ts](lib/sent-pdf-path.ts) (경로 규칙·검증, 순수) · `app/api/estimates/[eid]/sent-pdf/` (POST 보관·GET 목록) + `sent-pdf/[name]/` (GET 열람) |
 | PDF 응답 파일명 | [lib/content-disposition.ts](lib/content-disposition.ts) — RFC 5987 한글 파일명 (PDF·보관본 라우트 공용) |
-| Supabase 일시정지 방지 | `app/api/cron/keepalive/route.ts` + `vercel.json` crons (매일 00:00 UTC = 09:00 KST, `SELECT 1` 만). 무료 프로젝트는 7일 무활동이면 멈춤. `CRON_SECRET` 설정 시 그 Bearer 만 허용. proxy 공개 경로 `/api/cron/` |
+| Supabase 일시정지 방지 | `app/api/cron/keepalive/route.ts` + `vercel.json` crons (매일 00:00 UTC = 09:00 KST — Hobby 는 그 시간대 안 아무 때나). DB `SELECT 1` + **API 게이트웨이 요청(Storage `listBuckets`·Auth `/health`)**. 무료 프로젝트는 7일 무활동이면 멈춤. ⚠️ DB 직접 연결(Prisma→풀러)만으로는 활동으로 안 쳐서 크론이 매일 돌았는데도 일시정지 예고가 왔다 (2026-12-18) — 게이트웨이 요청을 빼지 말 것. `CRON_SECRET` 설정 시 그 Bearer 만 허용. proxy 공개 경로 `/api/cron/` |
 | 오류 화면 | `app/error.tsx` (Next 16.3: `retry` prop), `app/global-error.tsx`, `app/not-found.tsx` |
 | Main mobile UI screens | `app/{page,settings,sites/...}/*.tsx` |
 | Shared chrome | `components/AppHeader.tsx`, `components/BottomNav.tsx` |
