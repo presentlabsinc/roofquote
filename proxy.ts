@@ -57,7 +57,12 @@ export async function proxy(req: NextRequest) {
     }
     const url = req.nextUrl.clone();
     url.pathname = "/login";
-    if (pathname !== "/") url.searchParams.set("next", pathname);
+    // 로그인 뒤 돌아갈 곳은 쿼리까지 통째로 — 경로만 넘기면 ?edit=<견적> 이 빠져 '입력값 수정' 대신 빈 새 견적이 열렸다.
+    // 홈은 쿼리를 그대로 둔다: Supabase 가 거절한 로그인을 홈(Site URL)에 ?error=… 로 돌려보내면 로그인 화면이 읽는다.
+    if (pathname !== "/") {
+      url.search = "";
+      url.searchParams.set("next", pathname + req.nextUrl.search);
+    }
     return withCookies(res, NextResponse.redirect(url));
   }
 

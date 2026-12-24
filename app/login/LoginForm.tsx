@@ -1,6 +1,6 @@
 "use client";
 import { useState, useSyncExternalStore } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ExternalLink, Mail, Loader2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase";
@@ -33,7 +33,6 @@ function loginErrorMessage(raw: string): string {
 }
 
 export function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   // 같은 사이트 내부 경로만 — 외부 URL 로 튕기는 오픈 리다이렉트 차단.
   const next = safeNextPath(searchParams.get("next"));
@@ -77,13 +76,14 @@ export function LoginForm() {
       email: email.trim(),
       password,
     });
-    setBusy(null);
     if (error) {
+      setBusy(null);
       toast.error(`로그인 실패: ${loginErrorMessage(error.message)}`);
       return;
     }
-    router.push(next);
-    router.refresh();
+    // 페이지를 새로 불러온다 (router.push 아님) — 앱 안에서 이동하다 로그인으로 튕겼으면 라우터가 그 주소를
+    // '로그인 화면'으로 5분간 기억해서, push 하면 원래 화면 대신 홈으로 갔다. 단추는 화면이 바뀔 때까지 잠가 둔다.
+    window.location.replace(next); // 뒤로 가기에 로그인 화면이 남지 않게
   }
 
   return (
