@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Copy, FileText, Share2 } from "lucide-react";
+import { isKakaoInApp, openInExternalBrowser } from "@/lib/kakao-inapp";
+import { settlePriceToasts } from "@/lib/price-toast";
 import { recordSentPdf, sentRecordNotice } from "@/lib/sent-pdf-client";
 
 interface Props {
@@ -13,9 +15,11 @@ interface Props {
   customerName: string;
   summaryText: string;
   detailLevel: "simple" | "detailed";
+  /** 지금 견적의 금액 — 바뀌면 받아 둔 PDF 를 버리고 다시 받는다 (요약문과 PDF 의 금액이 갈리지 않게). */
+  priceKey: string;
 }
 
-type PdfCache = { level: "simple" | "detailed"; file: File };
+type PdfCache = { level: "simple" | "detailed"; priceKey: string; file: File };
 
 /**
  * 미리보기 하단 액션 — PDF 저장 / 카톡 보내기 (2026-09-28 재작성).
@@ -33,16 +37,11 @@ type PdfCache = { level: "simple" | "detailed"; file: File };
  *      (kakaotalk://web/openExternal)를 권하고, 저장은 서버 URL(첨부 응답)로 직접 이동한다.
  *   저장은 브라우저가 끝났는지 알려주지 않으므로 "저장했어요"라고 단정하지 않는다.
  */
-const isKakaoInApp = () => typeof navigator !== "undefined" && /KAKAOTALK/i.test(navigator.userAgent);
-
-function openInExternalBrowser() {
-  window.location.href = `kakaotalk://web/openExternal?url=${encodeURIComponent(window.location.href)}`;
-}
-export function PreviewActions({ estimateId, siteId, customerName, summaryText, detailLevel }: Props) {
+export function PreviewActions({ estimateId, siteId, customerName, summaryText, detailLevel, priceKey }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState<"save" | "share" | "record" | null>(null);
   const [pdf, setPdf] = useState<PdfCache | null>(null);
-  const fetching = useRef<{ level: "simple" | "detailed"; promise: Promise<File> } | null>(null);
+  const fetching = useRef<{ level: "simple" | "detailed"; priceKey: string; promise: Promise<File> } | null>(null);
 
   const filename = `견적서-${customerName}-${detailLevel === "detailed" ? "상세" : "간단"}.pdf`;
   const pdfUrl = `/api/estimates/${estimateId}/pdf?download=1&detail=${detailLevel}`;
@@ -54,29 +53,35 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
     return new File([blob], filename, { type: "application/pdf" });
   }
 
+  /** 미리 받아 둔 PDF 중 지금 화면(간단/상세·금액)과 같은 것만. */
+  const readyPdf = pdf && pdf.level === detailLevel && pdf.priceKey === priceKey ? pdf.file : null;
+
   function getPdf(): Promise<File> {
-    if (pdf && pdf.level === detailLevel) return Promise.resolve(pdf.file);
-    // 받는 중인 PDF 가 지금 보는 간단/상세와 같을 때만 재사용 (보관 시 detail 표시가 틀리지 않게).
-    if (!fetching.current || fetching.current.level !== detailLevel) {
+    if (readyPdf) return Promise.resolve(readyPdf);
+    // 받는 중인 PDF 가 지금 보는 간단/상세·금액과 같을 때만 재사용 (보관 시 detail 표시가 틀리지 않게).
+    if (!fetching.current || fetching.current.level !== detailLevel || fetching.current.priceKey !== priceKey) {
       const level = detailLevel;
       const promise: Promise<File> = fetchPdf()
-        .then((file) => { setPdf({ level, file }); return file; })
+        .then((file) => { setPdf({ level, priceKey, file }); return file; })
         .finally(() => { if (fetching.current?.promise === promise) fetching.current = null; });
-      fetching.current = { level, promise };
+      fetching.current = { level, priceKey, promise };
     }
     return fetching.current.promise;
   }
 
-  // 진입·간단/상세 전환 시 미리 받아 두기 (공유 버튼이 제스처 안에서 바로 열리게).
+  // 가격을 바꾸는 안내 토스트는 보내기 직전 화면까지 따라오지 않게 (저장 직후 10초 안에 들어온 경우).
+  useEffect(() => { void settlePriceToasts(); }, []);
+
+  // 진입·간단/상세 전환·금액 변경 시 미리 받아 두기 (공유 버튼이 제스처 안에서 바로 열리게).
   useEffect(() => {
     let cancelled = false;
     const level = detailLevel;
     fetchPdf()
-      .then((file) => { if (!cancelled) setPdf({ level, file }); })
+      .then((file) => { if (!cancelled) setPdf({ level, priceKey, file }); })
       .catch(() => { /* 버튼을 누를 때 다시 시도 */ });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estimateId, detailLevel]);
+  }, [estimateId, detailLevel, priceKey]);
 
   function downloadFile(file: File) {
     const url = URL.createObjectURL(file);
@@ -123,7 +128,7 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
 
   async function handleShare() {
     // 미리 받아둔 PDF 가 있으면 await 없이 바로 공유창 — iOS 제스처 유지.
-    const ready = pdf && pdf.level === detailLevel ? pdf.file : null;
+    const ready = readyPdf;
     const canShareFiles = (f: File) =>
       typeof navigator.share === "function" &&
       typeof navigator.canShare === "function" &&

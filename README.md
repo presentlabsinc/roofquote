@@ -245,22 +245,22 @@ PDF (v4 디자인) 에 나가는 항목:
 | `{ lineItemId, action: "undo" }` | 라인 원래대로 (`total = quantity × unitPrice`, `isUserEdited = false`) |
 | `{ lineItemId, action: "delete" }` | 라인 삭제 |
 | `{ action: "add", newLineItem }` | 자유 라인 추가 (`{name, quantity, unit, unitPrice, category}`) |
-| `{ action: "replace", ...allFields }` | **전체 수정** — 라인 전부 삭제 후 `buildLineItems` 재실행. `?edit=eid` 모드에서 사용. 견적번호와 `pdfSentAt` 은 보존. 회사정보는 재스냅샷 |
+| `{ action: "replace", ...allFields }` | **전체 수정** — 라인 전부 삭제 후 `buildLineItems` 재실행. `?edit=eid` 모드에서 사용. 견적번호와 `pdfSentAt`, **정한 가격 기준**은 보존. 회사정보는 재스냅샷 |
 | `{ marginRate }` | 마진율 변경 → 마진금액/공급가/최종가 재계산 (라인 그대로) |
 | `{ marginAmount }` | 마진금액 직접 입력 → 마진율 역산, 모드 = 'amount' |
 | `{ finalPrice }` | 최종가 직접 입력 → 마진금액 역산, 모드 = 'finalPrice' |
 | `{ vatIncluded }` | VAT 토글 → 공급가 유지, VAT·최종가만 재계산 (마진 모드 불변) |
-| `{ supplyPrice }` | 평당가 입력 → 공급가 지정, 마진은 서버 원가 기준 역산 (mode 'amount') |
+| `{ supplyPrice }` | 평당가 입력 → 공급가 지정, 마진은 서버 원가 기준 역산 (mode 'pyeong') |
 | `{ paymentTerms / validityDays / pdfSentAt }` | 메타 필드 업데이트 (타입 검증). `pdfUrl` 은 받지 않음 — 서버(`/sent-pdf`)만 기록 |
 
-**중요:** `recalcAndReturn` 은 `marginMode === "finalPrice"` 일 때는 사용자가 고정한 `finalPrice` 를 유지하고 `marginRate / marginAmount` 만 재계산합니다 (라인 수정 후에도 "850만원에 맞춰줄게" 가 안 깨지도록). `amount` 모드는 마진 금액, `percent` 모드는 마진율을 고정합니다.
+**중요:** 라인 수정과 전체 수정(replace)은 모두 `lib/price-basis.ts` 의 `keepPrice` 로 합계를 냅니다 — **정한 가격은 그대로 두고 마진이 바뀝니다** ("850만원에 맞춰줄게" 가 안 깨지도록). `finalPrice` 모드는 최종가, `pyeong` 모드는 평당가(면적이 바뀌면 × 새 평수), `amount` 모드는 마진 금액, `percent` 모드는 그 견적의 마진율을 고정합니다.
 
 ### 번개 견적 (POST `/api/sites/[id]/estimates/quick`)
 
 현장 화면의 **번개 견적** 버튼 — 공사 유형 · 시공면적 · 평당가(부가세 별도) 세 가지만 넣으면 일반 견적과 같은 견적을 만든다.
 라인은 새 견적 폼에 유형·면적만 넣었을 때와 같은 값(설정 기본값 + 면적 자동값), 공급가 = 평당가 × 평수로 정하고 마진은 원가 기준
 역산 (견적 상세의 평당가 입력과 같은 규칙). 만든 뒤엔 상세 화면에서 평당가·마진·라인을 고치거나 '입력값 수정'으로 전부 다시 입력
-(이때 마진은 기본 마진율로 돌아감). 마지막에 쓴 평당가는 공사 유형별로 폰에 기억한다. 면적이 커서 작업 일수 자동값이 365일을
+(이때도 평당가는 그대로 두고 마진이 바뀜). 마지막에 쓴 평당가는 공사 유형별로 폰에 기억한다. 면적이 커서 작업 일수 자동값이 365일을
 넘으면(공장값 기준 32,850㎡ 초과) 만들지 않고 일반 견적으로 안내한다. 세부 규칙은 AGENTS.md '번개 견적'.
 
 ### 폼 초안 자동 저장
@@ -279,7 +279,7 @@ PDF (v4 디자인) 에 나가는 항목:
 
 [app/sites/[id]/estimates/[eid]/EstimateDetail.tsx](app/sites/[id]/estimates/[eid]/EstimateDetail.tsx) — 한 견적의 모든 작업이 이 화면에서 일어남:
 
-- **상단 토글**: "내부 보기" ↔ "고객 보기" 모드
+- **고객 보기** (앱 전체 모드): 상단 단추로 켜고 화면 아래 막대로 끔 — 미리보기·뒤로가기를 다녀와도 유지
   - 내부 보기: 원가, 마진, 라인아이템 모두 표시
   - **고객 보기**: 라인/마진/원가 모두 숨김. 최종가와 메타만 표시. 현장에서 고객에게 화면 보여줄 때 사용
 - **히어로 카드**: 최종 견적가 + VAT 토글 + (내부에서만) 총원가/마진율/면적 칩
@@ -337,7 +337,7 @@ PDF (v4 디자인) 에 나가는 항목:
 12. **단가 임시 조정** — 이 견적에만 적용되는 절대값 override (collapsed). 빈 칸 = 설정 기본값.
     **단가 설정 자체는 변경되지 않음.**
 
-**기존 견적 수정 (edit mode):** 견적 상세의 "입력값 수정" → `?edit={eid}` 폼 prefill → PATCH `{ action: "replace" }` 로 전체 재산정. 견적번호·`pdfSentAt` 보존, 라인 인라인 편집·마진 override 는 리셋, **단가는 현재 설정값으로 재스냅샷** (확인 다이얼로그로 고지).
+**기존 견적 수정 (edit mode):** 견적 상세의 "입력값 수정" → `?edit={eid}` 폼 prefill → PATCH `{ action: "replace" }` 로 전체 재산정. 견적번호·`pdfSentAt` 보존, 라인 인라인 편집은 리셋, 정한 가격(최종가·평당가·마진)은 유지, **단가는 현재 설정값으로 재스냅샷** (확인 다이얼로그로 고지).
 
 ### 설정 화면 (단가표)
 

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { useClientView } from "@/lib/client-view";
 import { MapPin, Phone, Pencil, X } from "lucide-react";
 
 interface Props {
@@ -14,14 +15,17 @@ interface Props {
   customerPhone: string | null;
   siteAddress: string;
   generalMemo: string | null;
+  /** 서버가 읽은 고객 보기 여부 — 고객 보기에선 메모와 수정 단추를 숨긴다. */
+  serverClientView: boolean;
 }
 
 /**
  * 현장 상세 상단의 고객/현장 정보 카드 — 보기 ↔ 편집 토글.
  * 편집 저장은 PATCH /api/sites/[id] (이름/전화/주소/메모 화이트리스트).
  */
-export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddress, generalMemo }: Props) {
+export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddress, generalMemo, serverClientView }: Props) {
   const router = useRouter();
+  const clientView = useClientView(serverClientView);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -65,7 +69,7 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
     }
   }
 
-  if (editing) {
+  if (editing && !clientView) {
     return (
       <div className="bg-card rounded-2xl border border-border/60 p-5 space-y-3">
         <div className="flex items-center justify-between">
@@ -106,13 +110,15 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
 
   return (
     <div className="bg-card rounded-2xl border border-border/60 p-5 relative">
-      <button
-        onClick={startEdit}
-        className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-muted/60 text-muted-foreground hover:text-foreground pressable"
-        aria-label="현장 정보 수정"
-      >
-        <Pencil size={15} />
-      </button>
+      {!clientView && (
+        <button
+          onClick={startEdit}
+          className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-muted/60 text-muted-foreground hover:text-foreground pressable"
+          aria-label="현장 정보 수정"
+        >
+          <Pencil size={15} />
+        </button>
+      )}
       <p className="text-xl font-bold text-foreground pr-10">{customerName}</p>
       <div className="space-y-2 mt-3">
         <div className="flex items-start gap-2 text-sm">
@@ -126,7 +132,7 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
           </a>
         )}
       </div>
-      {generalMemo && (
+      {generalMemo && !clientView && (
         <div className="mt-4 p-3 bg-muted/60 rounded-xl text-sm text-foreground leading-relaxed whitespace-pre-wrap">
           {generalMemo}
         </div>

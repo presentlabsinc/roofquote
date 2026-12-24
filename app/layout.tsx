@@ -33,6 +33,8 @@ export const viewport: Viewport = {
   ],
 };
 
+const ABOVE_BOTTOM_BARS = "calc(10.5rem + env(safe-area-inset-bottom, 0px))";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ko" className="h-full">
@@ -52,7 +54,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full flex flex-col bg-background text-foreground antialiased">
         <main className="flex-1 pb-32 safe-x">{children}</main>
         <BottomNav />
-        <Toaster richColors position="top-center" />
+        {/* bottom: 아래쪽 토스트(가격 안내)가 하단 메뉴와 '견적서 미리보기'·제출 단추를 덮지 않게 그 위로 띄운다. */}
+        <Toaster richColors position="top-center" offset={{ bottom: ABOVE_BOTTOM_BARS }} mobileOffset={{ bottom: ABOVE_BOTTOM_BARS }} />
       </body>
     </html>
   );

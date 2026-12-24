@@ -297,7 +297,7 @@ beforeEach(() => {
 describe("POST /api/sites/[id]/estimates/quick", () => {
   const url = `http://localhost/api/sites/${SITE_ID}/estimates/quick`;
 
-  it.each(TYPES)("%s — 기본 payload 라인 + 공급가 = 평당가 × 평수, 마진 역산 (amount)", async (t) => {
+  it.each(TYPES)("%s — 기본 payload 라인 + 공급가 = 평당가 × 평수, 마진 역산 (pyeong)", async (t) => {
     const { POST } = await import("../../app/api/sites/[id]/estimates/quick/route");
     const res = await POST(postJson(url, { constructionType: t, areaM2: 99.17, pyeongPrice: 300_000 }), ctx);
     expect(res.status).toBe(201);
@@ -311,7 +311,7 @@ describe("POST /api/sites/[id]/estimates/quick", () => {
     expect(data).toMatchObject({
       siteId: SITE_ID, constructionType: t, areaM2: 99.17,
       totalCost, supplyPrice: 9_000_000, marginAmount: 9_000_000 - totalCost,
-      marginRate: (9_000_000 - totalCost) / 9_000_000, marginMode: "amount",
+      marginRate: (9_000_000 - totalCost) / 9_000_000, marginMode: "pyeong",
       vat: 900_000, finalPrice: 9_900_000, vatIncluded: true,
       estimateNumber: `${kstYear}-005`,
       customerNameSnapshot: "김고객", companyNameSnapshot: "테스트지붕",
@@ -413,7 +413,7 @@ describe("POST /api/sites/[id]/estimates — 공용 생성 경로로 옮긴 뒤�
 });
 
 describe("PATCH /api/estimates/[eid] { supplyPrice } — calcFromSupplyPrice 사용", () => {
-  it("서버 원가 기준 역산, amount 모드, VAT 설정 유지", async () => {
+  it("서버 원가 기준 역산, pyeong 모드, VAT 설정 유지", async () => {
     prismaMock.estimate.findFirst.mockResolvedValue({
       id: EST_ID, totalCost: 7_000_000, vatIncluded: false, lineItems: [], site,
     });
@@ -425,7 +425,7 @@ describe("PATCH /api/estimates/[eid] { supplyPrice } — calcFromSupplyPrice 사
     const { data } = prismaMock.estimate.update.mock.calls[0][0];
     expect(data).toEqual({
       marginAmount: 2_000_000, marginRate: 2_000_000 / 9_000_000, supplyPrice: 9_000_000,
-      vat: 900_000, finalPrice: 9_000_000, marginMode: "amount", updatedAt: expect.any(Date),
+      vat: 900_000, finalPrice: 9_000_000, marginMode: "pyeong", updatedAt: expect.any(Date),
     });
   });
 });

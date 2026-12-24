@@ -4,9 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { FileText, Plus, ChevronRight, Send, Zap } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { InternalOnly } from "@/components/ClientView";
 import { SitePhotos } from "@/components/SitePhotos";
 import { EditableSiteCard } from "@/components/EditableSiteCard";
 import { DeleteSiteButton } from "@/components/DeleteSiteButton";
+import { readClientView } from "@/lib/client-view-server";
 import type { PhotoItem } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +16,13 @@ export const dynamic = "force-dynamic";
 export default async function SiteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
   const { id } = await params;
-  const site = await prisma.site.findFirst({
-    where: { id, userId: user.id },
-    include: { estimates: { orderBy: { createdAt: "desc" } } },
-  });
+  const [clientView, site] = await Promise.all([
+    readClientView(),
+    prisma.site.findFirst({
+      where: { id, userId: user.id },
+      include: { estimates: { orderBy: { createdAt: "desc" } } },
+    }),
+  ]);
   if (!site) notFound();
 
   const photos = (site.photos as unknown as PhotoItem[]) ?? [];
@@ -35,27 +40,30 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
           customerPhone={site.customerPhone}
           siteAddress={site.siteAddress}
           generalMemo={site.generalMemo}
+          serverClientView={clientView}
         />
 
         {/* Photos — always shown (with empty-state CTA inside) so the user
             can add more even when no photos exist yet. */}
-        <SitePhotos siteId={id} initialPhotos={photos} />
+        <SitePhotos siteId={id} initialPhotos={photos} serverClientView={clientView} />
 
         {/* Estimates header */}
         <div className="flex items-center justify-between gap-2 pl-1 pt-2">
           <h2 className="font-semibold text-foreground shrink-0">견적 ({site.estimates.length})</h2>
           {site.estimates.length > 0 && (
-            <div className="flex items-center">
-              {/* 번개 견적 = 유형·면적·평당가만으로 견적 (lib/quick-estimate.ts) */}
-              <Link href={`/sites/${id}/estimates/quick`}
-                className="flex items-center gap-1 min-h-11 px-2.5 text-sm font-semibold text-primary pressable">
-                <Zap size={15} />번개 견적
-              </Link>
-              <Link href={`/sites/${id}/estimates/new`}
-                className="flex items-center gap-1 min-h-11 pl-2.5 pr-1 text-sm font-semibold text-primary pressable">
-                <Plus size={16} />새 견적
-              </Link>
-            </div>
+            <InternalOnly serverHidden={clientView}>
+              <div className="flex items-center">
+                {/* 번개 견적 = 유형·면적·평당가만으로 견적 (lib/quick-estimate.ts) */}
+                <Link href={`/sites/${id}/estimates/quick`}
+                  className="flex items-center gap-1 min-h-11 px-2.5 text-sm font-semibold text-primary pressable">
+                  <Zap size={15} />번개 견적
+                </Link>
+                <Link href={`/sites/${id}/estimates/new`}
+                  className="flex items-center gap-1 min-h-11 pl-2.5 pr-1 text-sm font-semibold text-primary pressable">
+                  <Plus size={16} />새 견적
+                </Link>
+              </div>
+            </InternalOnly>
           )}
         </div>
 
@@ -65,16 +73,18 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
               <FileText size={26} className="text-primary" />
             </div>
             <p className="text-sm text-muted-foreground mb-4">아직 견적이 없습니다</p>
-            <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto">
-              <Link href={`/sites/${id}/estimates/quick`}
-                className="inline-flex items-center justify-center gap-1.5 px-3 h-11 bg-primary/10 text-primary text-sm font-semibold rounded-2xl pressable">
-                <Zap size={16} />번개 견적
-              </Link>
-              <Link href={`/sites/${id}/estimates/new`}
-                className="inline-flex items-center justify-center gap-1.5 px-3 h-11 bg-primary text-primary-foreground text-sm font-semibold rounded-2xl pressable">
-                <Plus size={17} />견적 만들기
-              </Link>
-            </div>
+            <InternalOnly serverHidden={clientView}>
+              <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto">
+                <Link href={`/sites/${id}/estimates/quick`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 h-11 bg-primary/10 text-primary text-sm font-semibold rounded-2xl pressable">
+                  <Zap size={16} />번개 견적
+                </Link>
+                <Link href={`/sites/${id}/estimates/new`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 h-11 bg-primary text-primary-foreground text-sm font-semibold rounded-2xl pressable">
+                  <Plus size={17} />견적 만들기
+                </Link>
+              </div>
+            </InternalOnly>
           </div>
         ) : (
           <div className="space-y-2">
@@ -87,7 +97,7 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
                   </p>
                   {/* 어떤 안(案)인지 구분되게 — 번호·공사 유형·날짜 */}
                   <p className="text-[11px] text-muted-foreground mt-1">
-                    {est.estimateNumber ? `No. ${est.estimateNumber} · ` : ""}{typeLabel(est.constructionType)} · {new Date(est.createdAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })} · 마진 {Math.round(est.marginRate * 100)}% · {est.areaM2}㎡
+                    {est.estimateNumber ? `No. ${est.estimateNumber} · ` : ""}{typeLabel(est.constructionType)} · {new Date(est.createdAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })}<InternalOnly serverHidden={clientView}> · 마진 {Math.round(est.marginRate * 100)}%</InternalOnly> · {est.areaM2}㎡
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -103,13 +113,15 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
           </div>
         )}
 
-        <div className="pt-4">
-          <DeleteSiteButton
-            siteId={id}
-            estimateCount={site.estimates.length}
-            sentCount={site.estimates.filter((e) => e.pdfSentAt).length}
-          />
-        </div>
+        <InternalOnly serverHidden={clientView}>
+          <div className="pt-4">
+            <DeleteSiteButton
+              siteId={id}
+              estimateCount={site.estimates.length}
+              sentCount={site.estimates.filter((e) => e.pdfSentAt).length}
+            />
+          </div>
+        </InternalOnly>
       </div>
     </>
   );

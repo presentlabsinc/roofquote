@@ -123,5 +123,5 @@ export type FactoryDefaults = typeof FACTORY_DEFAULTS;
 /** 신규 계정 기본 안내 문구 (설정 → 안내 문구). */
 export const DEFAULT_NOTICE_TEXT = "1. 견적 외 공사 발생 시 추가 정산합니다.\n2. 공사 하자 A/S 기간은 3년입니다.";
 
-/** 신규 계정의 회사명 자리표시 — 홈 화면 '회사 정보 입력 필요' 배너가 이 값을 감지. */
+/** 2026-12-24 전 신규 계정의 회사명에 들어 있던 문장 — 이제 넣지 않고, 남아 있으면 '미입력'으로 본다 (lib/company.ts). */
 export const PLACEHOLDER_COMPANY_NAME = "회사명을 설정에서 입력하세요";

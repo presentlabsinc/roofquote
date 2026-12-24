@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { EstimateDetail } from "./EstimateDetail";
 import { AppHeader } from "@/components/AppHeader";
+import { readClientView } from "@/lib/client-view-server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,8 @@ export default async function EstimateDetailPage({
   // Ownership enforced via site.userId join filter — findFirst returns null for
   // estimates owned by other users (no 404/403 distinction).
   // 견적과 설정은 독립 쿼리 — 병렬 실행 (직렬이면 DB 왕복 2번 비용).
-  const [e, settings] = await Promise.all([
+  const [clientView, e, settings] = await Promise.all([
+    readClientView(),
     prisma.estimate.findFirst({
       where: { id: eid, site: { userId: user.id } },
       include: { lineItems: { orderBy: { sortOrder: "asc" } }, site: true },
@@ -41,6 +43,7 @@ export default async function EstimateDetailPage({
         <EstimateDetail
           estimate={e as Parameters<typeof EstimateDetail>[0]["estimate"]}
           marginRatios={marginRatios}
+          serverClientView={clientView}
         />
       </div>
     </>

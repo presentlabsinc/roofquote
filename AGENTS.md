@@ -78,9 +78,11 @@ Multi-tenant. Every page + API route requires a signed-in user; data is scoped b
   - `lib/auth.ts` — `requireUser()`, `requireUserAndSettings()`, `getOrCreatePricingSettings()`.
   - `proxy.ts` (Next 16 — 구 `middleware.ts`) — session refresh + redirect unauthed pages to `/login`, 401 JSON for `/api`.
   - `lib/safe-redirect.ts` — `safeNextPath()`: 로그인 후 `next` 는 같은 사이트 내부 경로만 (오픈 리다이렉트 차단).
-  - `app/login/` — sign-in page + form.
+  - `app/login/` — sign-in page + form. 카카오톡 안 브라우저면 맨 위에 '크롬·사파리로 열기' 카드 (`lib/kakao-inapp.ts` — 거기선 PDF 공유 불가, 2026-12-24).
   - `app/auth/callback/route.ts` — OAuth return URL → exchange code for session → forward to `next`.
-  - `app/api/auth/logout/route.ts` — POSTs sign out, redirects to /login.
+    거절(`error`/`error_code`)이면 `/login?error=<고정 코드>` 로 — `lib/login-error.ts` 가 코드·문구를 정하고 로그인 화면이 사라지지 않는
+    상자로 보여 준다 (등록 안 된 계정 = Supabase `signup_disabled`). URL 의 임의 문구(`error_description`)는 절대 띄우지 말 것.
+  - `app/api/auth/logout/route.ts` — POSTs sign out, 고객 보기 쿠키도 지움, redirects to /login.
 
 ### 🔐 인증 검증 패턴 (2026-09-28 보안 수정) — 신원은 검증된 토큰의 `sub` 에서만
 - `requireUser()` / `getUser()` (lib/auth.ts) 는 `supabase.auth.getClaims()` — access token **서명 검증** 후
@@ -159,14 +161,17 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 공장 기본값 (유일한 출처) | [lib/defaults.ts](lib/defaults.ts) — `FACTORY_DEFAULTS` (신규 계정·설정 '공장 기본값'·옛 프리셋 채우기 공용, 스키마 @default 와 테스트로 일치 검사) |
 | 견적 입력 검증·계산·스냅샷 | [lib/estimate-input.ts](lib/estimate-input.ts) — POST·replace 공용 (`assertMoneyFitsDb` = 금액 32비트 범위 → 400) |
 | 새 견적 기본값·자동값 (폼·번개 견적 공용) | [lib/estimate-defaults.ts](lib/estimate-defaults.ts) — 면적 자동값(`autoBasePerimeter` 등), `constructionTypeDefaults`, `NEW_ESTIMATE_DEFAULTS`, `EstimateFormPayload`(폼 제출 모양), `defaultEstimatePayload` |
-| 견적 생성 공용 (번호·라인·합계·스냅샷) | [lib/estimate-create.ts](lib/estimate-create.ts) (server-only) — `createEstimate`, `companyNameError` — 일반 POST·번개 견적 공용 |
+| 견적 생성 공용 (번호·라인·합계·스냅샷) | [lib/estimate-create.ts](lib/estimate-create.ts) (server-only) — `createEstimate` — 일반 POST·번개 견적 공용 |
+| 정한 가격 유지 규칙 | [lib/price-basis.ts](lib/price-basis.ts) (순수) — `keepPrice`(라인 수정·입력값 수정 공용), `describeKeptPrice`(저장 뒤 안내), `priceBasisBody`(되돌리기) |
+| 회사명 판정·입력창 | [lib/company.ts](lib/company.ts) (`isCompanyNameFilled`, `cleanCompanyName`, `COMPANY_NAME_REQUIRED`) · [components/CompanyInfoDialog.tsx](components/CompanyInfoDialog.tsx) — 아래 '회사명' |
+| 고객 보기 | [lib/client-view.ts](lib/client-view.ts) (`useClientView`, `setClientView`) · `lib/client-view-server.ts` (`readClientView`) · [components/ClientView.tsx](components/ClientView.tsx) (`InternalOnly`, `InternalScreen`) — 아래 'Client-safe view' |
 | 번개 견적 | [lib/quick-estimate.ts](lib/quick-estimate.ts) (본문 검증·공급가·미리보기, 순수) · `app/api/sites/[id]/estimates/quick/route.ts` · `app/sites/[id]/estimates/quick/` (화면) |
 | 설정 저장 검증 | [lib/settings-input.ts](lib/settings-input.ts) |
 | 스토리지 경로·정리 | [lib/storage.ts](lib/storage.ts) (서버) · [lib/upload-photo.ts](lib/upload-photo.ts) (폰에서 줄여 업로드, EXIF 제거) |
 | 프리셋 스냅샷 범위/헬퍼 | [lib/presets.ts](lib/presets.ts) — `PRESET_EXCLUDE`, `extractPresetSnapshot`, `applyPresetSnapshot` |
 | 프리셋 API | `app/api/presets/route.ts` (생성) + `app/api/presets/[id]/route.ts` (activate/overwrite/undo/rename/delete) |
 | 견적 폼 초안 자동 저장 | [lib/estimate-draft.ts](lib/estimate-draft.ts) (키·저장·만료·payload→초기값·자동 저장 규칙 `DraftAutosaver`, React 없음) · `app/sites/[id]/estimates/new/use-draft-autosave.ts` (디바운스·즉시 저장) · `EstimateFormWithDraft.tsx` (복원 배너) |
-| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) — `npm test` (vitest, 257케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
+| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) — `npm test` (vitest, 300케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
 | Estimate creation API | [app/api/sites/[id]/estimates/route.ts](app/api/sites/[id]/estimates/route.ts) (일반) · `estimates/quick/route.ts` (번개 견적) — 둘 다 `lib/estimate-create.ts` |
 | Estimate edit API (11 actions) | [app/api/estimates/[eid]/route.ts](app/api/estimates/[eid]/route.ts) — see "Estimate edit API" below |
 | PDF generation (inline / download) | [app/api/estimates/[eid]/pdf/route.ts](app/api/estimates/[eid]/pdf/route.ts) — `?download=1` for attachment, otherwise inline for iframe |
@@ -190,6 +195,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 - Korean numerals: prefer `tabular-nums` Tailwind class wherever money or counts are displayed so digits align.
 - **UI 도움말 문구 원칙 (2026-06-12 사용자 피드백): 도메인 지식을 설명하지 말 것.** 사용자는 지붕 전문가다 — "절곡 단가에 자재비 포함" 같은 업계 상식 설명은 노이즈(그건 개발자 자신을 위한 메모). 도움말은 **앱이 무엇을 하는지**(예: "길이 ÷ 3m 규격 → 개수로 자동 환산", "여기서 고르면 자동 라인 대신 적용")만 안내한다.
 - Photo URLs in `Site.photos` are Supabase Storage public URLs rendered with `<img>`. `images.remotePatterns` 는 **일부러 비워 둠** (2026-09-28) — 공개 버킷을 허용하면 `/_next/image` 가 인증 없이 우리 파일을 sharp 로 처리하는 입구가 된다. next/image 도입 시에만 추가.
+- **숫자 칸은 360px 폭에서 끝자리까지 보여야 한다** (2026-12-24): 수량 스테퍼와 단가를 한 줄에 두지 말고, 단위 글자 폭만큼 `pr-*` 를 줄 것.
 - **숫자 입력칸은 `components/ui/buffered-number-input.tsx`** — 입력 중엔 친 글자 그대로(소수점 %·빈 칸 가능), 값만 부모에 올림. 매 키 입력마다 반올림해 다시 그리는 입력칸을 새로 만들지 말 것.
 
 ## Working on this repo
@@ -336,7 +342,7 @@ geometric auto-fill default the user can override**; small consumables
   설정 카드·override UI 에서 행 제거 (DB 컬럼은 구버전 호환으로 유지). override 그룹에
   `bendingPricePerMmPer3m`(절곡 단가) 추가 — 이제 이게 마감 부재들의 실질 단가 노브.
 - 테스트: `lib/__tests__/calculations.test.ts` (vitest, `npm test`) — 마감 방식 분기 + 이중 계산
-  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-10-01 기준 전체 257케이스).
+  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-24 기준 전체 300케이스).
 
 **✅ RESOLVED (2026-06-12 사용자 확인):** 절곡 단가(`bendingPricePerMmPer3m` 기본 36원)는
 **자재비 + 절곡 가공비 모두 포함.** 함의:
@@ -479,24 +485,47 @@ Each group has **two modes** — the user toggles per group (+ enabled 체크박
 2. `{ lineItemId, action: "undo" }` — restore `total = quantity × unitPrice`, clear `isUserEdited`
 3. `{ lineItemId, action: "delete" }` — remove the line
 4. `{ action: "add", newLineItem: { name, quantity, unit, unitPrice, category } }` — append a free-form line (`isUserEdited = true`)
-5. `{ action: "replace", ...allEstimateFields }` — **full edit = 재발행** — `parseEstimateBody` 로 검증, 라인 전체 재생성, 회사·고객·마진 분배 비율·발행일 재스냅샷. Preserves `estimateNumber` and `pdfSentAt`. Resets `marginMode` to "percent".
+5. `{ action: "replace", ...allEstimateFields }` — **full edit = 재발행** — `parseEstimateBody` 로 검증, 라인 전체 재생성, 회사·고객·마진 분배 비율·발행일 재스냅샷. Preserves `estimateNumber` and `pdfSentAt`.
+   **정한 가격은 그대로 두고 마진이 바뀐다** (2026-12-24 사용자 결정 — `keepPrice`, 아래). 본문에 `marginRate` 가 있을 때만 그 마진율로 (percent).
 6. `{ marginRate }` — set rate (-100% ~ 99%, 범위 밖 400), recompute margin amount / supply / final
 7. `{ marginAmount }` — set amount, back-derive rate, mode → `'amount'`
-8. `{ supplyPrice }` — **평당가 입력용**: 공급가 지정, 마진은 서버의 현재 원가 기준 역산, mode → `'amount'` (클라이언트가 마진 차액을 계산해 보내면 화면이 오래됐을 때 틀렸다). 계산은 `calcFromSupplyPrice` — 번개 견적 생성과 공용
+8. `{ supplyPrice }` — **평당가 입력용**: 공급가 지정, 마진은 서버의 현재 원가 기준 역산, mode → `'pyeong'` (클라이언트가 마진 차액을 계산해 보내면 화면이 오래됐을 때 틀렸다). 계산은 `calcFromSupplyPrice` — 번개 견적 생성과 공용
 9. `{ finalPrice }` — back-calc from final, mode → `'finalPrice'` (line items untouched)
-10. `{ vatIncluded }` — toggle: **공급가 유지**, VAT·최종가만 다시 (vat = round(공급가×0.1)). marginMode 는 안 바꾼다
+10. `{ vatIncluded }` — toggle: **공급가 유지**, VAT·최종가만 다시 (저장된 vat 가 공급가×10% 와 1원 이내면 그대로 — 껐다 켜도 500만원이 5,000,001원이 되지 않게). marginMode 는 안 바꾼다
    (finalPrice 모드에서 최종가를 고정하면 토글할 때마다 공급가·마진이 10%씩 흔들렸다).
 11. `{ paymentTerms / validityDays / pdfSentAt }` — 타입 검증 후 meta update. **`pdfUrl` 은 받지 않는다** (서버 `/sent-pdf` 만 기록 — 2026-10-01).
     `pdfSentAt` 은 공유 직후 발송 시각 기록용 (보관이 실패해도 남게).
 
-Actions 1-4 (line changes) call `recalcAndReturn(eid, estimate)` — 사용자가 고정한 기준 유지:
+**원가가 바뀌는 모든 길** — actions 1-4 (`recalcAndReturn`) 와 5 (replace) — 은 `lib/price-basis.ts` `keepPrice` 하나로 합계를 낸다.
+사용자가 마지막으로 정한 기준(`marginMode`)이 그대로 남고 나머지가 따라 움직인다:
 - `finalPrice` 모드 → 최종가 고정, 마진 역산 ("850만원 약속").
-- `amount` 모드 → **마진 금액 고정** (2026-09-28 — 이전엔 마진율 기준으로 재계산돼 평당가·마진 금액이 풀렸다).
-- `percent` 모드 → 마진율 고정.
+- `pyeong` 모드 → **평당가 고정** (평당가 입력·번개 견적). 면적이 그대로면 공급가를 1원도 안 건드리고, 바뀌면 평당가 × 새 평수.
+- `amount` 모드 → **마진 금액 고정** (2026-09-28).
+- `percent` 모드 → **이 견적의** 마진율 고정 (설정의 기본 마진율이 아니라).
+- replace 로 부가세 포함 여부가 같이 바뀌면 공급가를 지킨다 (action 10 과 같은 규칙).
+- 2026-12-24 이전에 평당가로 정한 견적은 DB 에 `'amount'` 로 남아 있어 마진 금액이 고정된다 (구분할 방법이 없음 — 평당가를 한 번 다시 넣으면 바뀜).
+- 라인 변경(1-4)은 **쓰기 전에** 바뀐 합계를 `assertMoneyFitsDb` 로 확인한다 (라인만 저장되고 합계가 실패해 어긋나지 않게).
+- 이 규칙을 '기본 마진율로 되돌리기'로 바꾸지 말 것 — 이전엔 인원 1명만 고쳐도 850만원이 1,056만원이 됐다. 되돌리고 싶을 땐 저장 뒤
+  토스트의 [기본 마진 N%로] (`{ marginRate }`, 다시 [되돌리기] 가능). 이 토스트들은 `lib/price-toast.ts` — 단계마다 id 가 달라야 하고
+  (sonner 가 누른 토스트를 치우며 같은 id 를 같이 치움), 상세 화면의 변경·미리보기는 `settlePriceToasts()` 로 진행 중인 토스트 요청이 끝나길 기다렸다가 닫는다. 아래쪽 토스트 위치는 `app/layout.tsx` Toaster offset.
 - 견적 상세 UI 는 요청 중 다른 변경을 막고(`busy`), 성공 후 `router.refresh()` (라우터 캐시 갱신 — 뒤로가기·미리보기 stale 방지).
 
 ### Client-safe view
-- The estimate detail UI has a "고객 보기" toggle that hides line items, margin controls, and the cost breakdown. Used when the salesperson hands the phone to the customer. Toggle lives in `EstimateDetail.tsx` (`clientView` state).
+- 폰을 고객에게 보여 줄 때 쓰는 **앱 전체 모드** (2026-12-24 — 이전엔 견적 상세의 useState 라 미리보기만 다녀와도 꺼져 원가가 다시 보였다).
+  쿠키 `rq_client_view` (12시간). 켜는 단추 = 견적 상세 맨 위, 끄는 단추 = 화면 아래 막대 (`BottomNav` 가 메뉴 대신 보여 줌).
+- **화면은 언제나 `useClientView(serverValue)` 로 읽는다** — 클라이언트가 쿠키를 직접 보므로 라우터 캐시·뒤로가기로 옛 화면이 나와도 숨김이
+  유지되고, 켜고 끄는 데 서버 왕복이 없다. 서버 컴포넌트는 `readClientView()` 값을 `serverHidden` 으로 넘겨 첫 HTML 에도 안 나오게.
+- `InternalOnly` = 일부만 숨김 (현장 화면의 마진 %·새 견적·삭제, 미리보기의 손해 경고). `InternalScreen` = 화면 통째로 가림
+  (현장 목록 — 다른 고객이 보임, 설정, 견적 폼, 번개 견적, 새 현장). 견적 상세는 읽기 전용이 된다 (VAT 토글·조건 편집·수정·삭제 없음).
+- **원가·마진·메모·다른 고객 정보를 보여 주는 화면이나 토스트를 새로 만들면 여기에 맞출 것** (켤 때 `toast.dismiss()`,
+  늦게 끝나는 요청의 토스트는 `isClientViewOn()` 확인). `InternalScreen` 은 이미 열려 있던 화면은 지우지 않고 숨긴다 (입력 보존).
+- 권한 장치가 아니라 화면 가리개다 — 데이터는 로그인한 본인 것.
+
+### 회사명 (2026-12-24)
+- 새 계정의 `companyName` 은 빈 문자열. 안내 문장을 값으로 넣지 말 것 — 뒤에 이어 친 이름이 "회사명을 설정에서 입력하세요한빛지붕"
+  으로 저장돼 PDF 에 찍혔다. 옛 계정에 남은 문장은 `isCompanyNameFilled`(미입력 취급)·`cleanCompanyName`(입력칸에서 떼어냄)이 처리.
+- 회사명이 없으면 견적 생성·번개·replace 가 400 `{ error, code: "company_name_required" }` → 화면은 그 자리에서 `CompanyInfoDialog` 로
+  회사명·연락처만 받고(`POST /api/settings` 부분 저장) 같은 제출을 이어 간다. 입력하던 값은 그대로.
 
 ### Margin distribution on the customer PDF (50/25/25 default, configurable)
 - **The problem this solves:** the customer PDF used to show line items summing to `totalCost`, with a bigger 최종 견적 금액 below — math didn't add up and customers would ask why.
@@ -523,11 +552,11 @@ Clamped at 99% (denominator). Negative rate (손해) allowed. EstimateDetail lab
 
 ### Margin adjustment — 4 editable inputs in `EstimateDetail`
 Order in the margin card (most-used → least-used):
-1. **평당가** (highlighted) — 평당가 × 평수(소수 2자리) = 공급가 → `{ supplyPrice }` 액션 (mode 'amount', VAT 토글해도 평당가 유지). 1평 = 3.3058㎡. Disabled when `areaM2 === 0`.
+1. **평당가** (highlighted) — 평당가 × 평수(소수 2자리) = 공급가 → `{ supplyPrice }` 액션 (mode 'pyeong', VAT 토글·원가 변경에도 평당가 유지). 1평 = 3.3058㎡. Disabled when `areaM2 === 0`.
 2. **마진율** — sets marginRate (99% 초과 입력은 막음), recomputes everything.
 3. **마진 금액** — sets marginAmount, back-derives marginRate.
 4. **최종 견적가 직접** — sets finalPrice, marginMode → `'finalPrice'`, marginRate auto-derived.
-편집 중 Esc/✕ = 취소, 빈 값 = 취소 (0원 저장 방지). 라인 추가는 '항목 직접 추가' 폼 (action 4).
+카드 오른쪽 위 뱃지("평당가 고정" 등)가 지금 무엇이 고정인지 보여 준다. 편집 중 Esc/✕ = 취소, 빈 값 = 취소 (0원 저장 방지). 라인 추가는 '항목 직접 추가' 폼 (action 4).
 All four are mutually derived: editing one updates the other three. The hero card chip row also displays 평당가 in both internal and client-view modes (it's customer-friendly information).
 
 ### Pricing overrides (per-estimate price changes)
@@ -548,8 +577,8 @@ All four are mutually derived: editing one updates the other three. The hero car
   - Form header shows "견적 수정"
   - Submit button shows "수정 저장"
   - PATCH `{ action: "replace", ... }` instead of POST
-- **What's reset:** line item inline edits, margin/finalPrice overrides, manually added line items (the rebuild starts fresh from `buildLineItems`).
-- **What's preserved:** `estimateNumber`, `pdfSentAt`, **기타 비용** (`Estimate.extraCosts` 원본 저장 — 2026-09-28~, 그 전 견적은 원본이 없어 다시 입력).
+- **What's reset:** line item inline edits, manually added line items (the rebuild starts fresh from `buildLineItems`).
+- **What's preserved:** `estimateNumber`, `pdfSentAt`, **정한 가격 기준** (`marginMode` — 위 Estimate edit API 의 `keepPrice` 규칙), **기타 비용** (`Estimate.extraCosts` 원본 저장 — 2026-09-28~, 그 전 견적은 원본이 없어 다시 입력).
 - **What's re-snapshotted (재발행):** 회사 정보·고객명/주소·마진 분배 비율·발행일(`issuedAt`) — 현재 값 기준.
 - **자동 채움 (2026-09-28 재설계):** 둘레·난간 둘레·배수로·작업일수·물받이 길이·로스율은 effect 로 상태에 복사하지 않고
   **렌더 시 계산**한다 — "사용자가 만진 칸(`touched`)은 그 값, 아니면 자동값". 수정 모드는 저장값이 자동값과 다른 칸만
@@ -589,7 +618,7 @@ All four are mutually derived: editing one updates the other three. The hero car
   나머지를 안 건드렸을 때 폼이 제출하는 payload 와 같은 값 (사용자 설정 기본값: 인원·하지·로스율 토글·그룹 기본값·경비 토글 +
   면적 자동값: 둘레·난간·배수로·물받이·작업일수).
 - **가격:** 공급가 = round(평당가 × `sqmToPyeong(면적)`) → `calcFromSupplyPrice` (마진 = 공급가 − 원가, 매출 대비 마진율,
-  marginMode `'amount'` — PATCH `{ supplyPrice }` 와 같은 함수). 부가세 포함 여부 = 설정 `vatIncludedByDefault`.
+  marginMode `'pyeong'` — PATCH `{ supplyPrice }` 와 같은 함수). 부가세 포함 여부 = 설정 `vatIncludedByDefault`.
   원가보다 낮으면 손해 견적 그대로 저장 (화면 미리보기에 빨간 경고).
 - **서버:** POST `/api/sites/[id]/estimates/quick` `{ constructionType, areaM2, pyeongPrice }` → 현장 소유 확인(404) → 회사명 확인(400)
   → `parseQuickEstimateBody` ([lib/quick-estimate.ts](lib/quick-estimate.ts) — 유형 3종, 면적 0.1~100,000㎡, 평당가 정수 1~1,000만 원,
@@ -606,8 +635,8 @@ All four are mutually derived: editing one updates the other three. The hero car
   404 → 현장 없음, 연결 실패 → 네트워크 문구. 그 밖엔 서버의 한국어 `error`.
 - **마지막 평당가:** 공사 유형별로 이 폰에 기억 — localStorage `roofquote:quick-pyeong:v1:<userId>` (`{ roof: 350000, … }`),
   생성 성공 시 저장, 유형을 고를 때 채움 (평당가를 직접 친 뒤엔 안 덮음). 저장소가 막혀도 폼은 그대로.
-- **나중에 '입력값 수정'** = 일반 견적과 같은 replace — 저장된 입력이 폼에 열리고, 저장하면 마진이 **percent 모드(기본 마진율)로
-  돌아간다** (평당가로 정한 공급가는 풀림 — 확인 다이얼로그가 고지). 평당가를 다시 맞추려면 상세의 평당가 칸.
+- **나중에 '입력값 수정'** = 일반 견적과 같은 replace — 저장된 입력이 폼에 열리고, 저장해도 **평당가는 그대로**
+  (면적을 바꾸면 평당가 × 새 평수, 마진이 따라 바뀜 — 확인 다이얼로그가 고지).
 - **폼과 같게 유지할 것:** 폼 `buildPayload()` 의 반환 타입이 `EstimateFormPayload` 라 키는 타입이 묶고, 자동값·유형 기본값·
   입력 기본값은 같은 모듈(`autoBasePerimeter` 등, `constructionTypeDefaults`, `NEW_ESTIMATE_DEFAULTS`)을 쓴다. 폼의 새 견적
   제출 규칙을 바꾸면 `defaultEstimatePayload` 도 같이 바꿀 것. 2026-10-01 브라우저 동등성 검사 (임시 페이지·가짜 설정, DB 없음):
@@ -617,7 +646,7 @@ All four are mutually derived: editing one updates the other three. The hero car
 ### PDF preview flow
 - Estimate detail → "견적서 미리보기" button navigates to `/sites/[id]/estimates/[eid]/preview?detail=simple` (default).
 - Preview page embeds `/api/estimates/[eid]/pdf?detail=simple|detailed` in an iframe — the PDF route returns `inline` disposition by default, `?download=1` forces attachment.
-- A 간단/상세 toggle at the top of the preview switches `?detail=` query — Next router replaces the URL so back-button doesn't pile up history. The iframe `key={detailLevel}` forces a reload on toggle.
+- A 간단/상세 toggle at the top of the preview switches `?detail=` query — Next router replaces the URL so back-button doesn't pile up history. The iframe key (`detailLevel` + `priceKey` = 공급가·최종가·부가세 여부) forces a reload on toggle or price change; `PreviewActions` drops its prefetched PDF on the same key, so the shared PDF and summary text never disagree.
 - The preview page has its own sticky action bar with PDF 저장 + 카톡 보내기. Save respects the current detail level (filename suffix 간단/상세). Only the share action records the send (아래 '발송 PDF 보관').
 
 ### 발송 PDF 보관 (2026-10-01 — 스펙 "발송한 PDF 파일 자체도 Storage에 저장")
@@ -669,7 +698,7 @@ All four are mutually derived: editing one updates the other three. The hero car
 
 ### Visual polish
 - Default font is Pretendard. Don't reintroduce Geist for body text.
-- BottomNav auto-hides on focused task flows (currently `/sites/new`, `/sites/[id]/estimates/new`, `/sites/[id]/estimates/quick`, and routes ending in `/preview`). Check `components/BottomNav.tsx` if adding new focused flows.
+- BottomNav auto-hides on focused task flows (currently `/sites/new`, `/sites/[id]/estimates/new`, `/sites/[id]/estimates/quick`, and routes ending in `/preview`). Check `components/BottomNav.tsx` if adding new focused flows. 고객 보기 중엔 메뉴 대신 '고객 보기 중 · 내부 보기로' 막대.
 - Sticky bottom action bars come in two flavors:
   - **BottomNav hidden** (focused flows): use the `StickySubmit` pattern from `app/sites/new/NewSiteForm.tsx` (sits at `bottom-0` with a gradient backdrop).
   - **BottomNav visible** (e.g. estimate detail, settings): position at `bottom-24` (or `bottom-28` for settings) so the button clears the nav pill. Bump the page's `pb-` accordingly (`pb-48` on estimate detail, `pb-32` elsewhere).
@@ -699,7 +728,7 @@ All four are mutually derived: editing one updates the other three. The hero car
 1. ~~**절곡 포함/별도 확정**~~ ✅ 완료 (2026-06-12) — 절곡 단가 = 자재비+가공비 포함 확정, `finishingMethods` 부재별 시스템 구현. RESOLVED 섹션 참조.
 2. ~~**calculations.ts 핵심 함수 vitest**~~ ✅ 완료 (2026-06-12) — `lib/__tests__/calculations.test.ts` 28케이스 (`npm test`). 계산 엔진 수정 시 반드시 테스트 추가/갱신.
 3. ~~**마진 분배 비율 스냅샷**~~ ✅ 완료 (2026-09-28) — 고객명·주소·발행일 스냅샷과 함께. 기존 견적 백필.
-4. **현장 즉시성 묶음** (calc 엔진 안 건드림): ~~① 폼 초안 localStorage 자동 저장~~ ✅ 완료 (2026-09-30 — Edit mode 섹션 '폼 초안 자동 저장'), ~~② 빠른 견적 입구~~ ✅ 완료 (2026-10-01 — '번개 견적' 섹션. finalPrice 역산이 아니라 평당가(부가세 별도) = 공급가 기준, marginMode 'amount'). ~~③ 견적 복사~~ **폐기 (2026-06-16 사용자)**: 건물 크기·모양이 다 달라 복사가 새로 만들기보다 느림 — "처음부터를 빠르게"가 방향. 다시 제안하지 말 것.
+4. **현장 즉시성 묶음** (calc 엔진 안 건드림): ~~① 폼 초안 localStorage 자동 저장~~ ✅ 완료 (2026-09-30 — Edit mode 섹션 '폼 초안 자동 저장'), ~~② 빠른 견적 입구~~ ✅ 완료 (2026-10-01 — '번개 견적' 섹션. finalPrice 역산이 아니라 평당가(부가세 별도) = 공급가 기준, marginMode 'pyeong'). ~~③ 견적 복사~~ **폐기 (2026-06-16 사용자)**: 건물 크기·모양이 다 달라 복사가 새로 만들기보다 느림 — "처음부터를 빠르게"가 방향. 다시 제안하지 말 것.
 5. **override → 기본값 승격** — 견적 저장 시 "바꾼 단가 N개를 기본값으로 저장할까요?". 기본 단가표 수렴의 엔진.
 6. ~~**단가표 확정 → 프리셋**~~ ✅ 완료 (2026-06-16). 실수 덮어쓰기 보호 = 저장 후 '되돌리기' 토스트로 결정·구현 (2026-09-28).
 8. **남은 운영·신뢰 과제 (2026-09-28 점검 후):** ~~발송 PDF 보관(비공개 버킷)~~(2026-10-01 구현·실기기 확인 — 보관·목록·열기 정상, 위치는 견적 상세 맨 아래), ~~PDF 폰트 레포 포함~~(2026-09-30 완료), ~~폼 초안 자동 저장~~(4① 완료),

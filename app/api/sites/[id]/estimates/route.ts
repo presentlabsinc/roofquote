@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserAndSettings } from "@/lib/auth";
-import { companyNameError, createEstimate } from "@/lib/estimate-create";
+import { COMPANY_NAME_REQUIRED, isCompanyNameFilled } from "@/lib/company";
+import { createEstimate } from "@/lib/estimate-create";
 import { InputError, parseEstimateBody } from "@/lib/estimate-input";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -14,10 +15,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // 회사명 자리표시 그대로면 고객 견적서에 "회사명을 설정에서 입력하세요"가 찍힌다.
-  const companyError = companyNameError(settings);
-  if (companyError) {
-    return NextResponse.json({ error: companyError }, { status: 400 });
+  // 회사명이 없으면 고객 견적서에 찍을 이름이 없다 — 폼이 code 를 보고 그 자리에서 묻는다 (CompanyInfoDialog).
+  if (!isCompanyNameFilled(settings.companyName)) {
+    return NextResponse.json(COMPANY_NAME_REQUIRED, { status: 400 });
   }
 
   let input;

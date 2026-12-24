@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { uploadPhotosSequentially } from "@/lib/upload-photo";
+import { useClientView } from "@/lib/client-view";
 import { useRouter } from "next/navigation";
 import { Camera, X, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -14,8 +15,14 @@ import type { PhotoItem } from "@/lib/types";
  * `/api/sites/[id]` with the full new array and then calls router.refresh()
  * so other server-rendered parts of the page stay consistent.
  */
-export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialPhotos: PhotoItem[] }) {
+export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
+  siteId: string;
+  initialPhotos: PhotoItem[];
+  /** 서버가 읽은 고객 보기 여부 — 고객 보기에선 사진만 보이고 메모·추가·삭제는 숨긴다. */
+  serverClientView: boolean;
+}) {
   const router = useRouter();
+  const clientView = useClientView(serverClientView);
   const [photos, setPhotos] = useState<PhotoItem[]>(initialPhotos);
   const [uploading, setUploading] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
@@ -100,6 +107,7 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
   }
 
   const lightbox = lightboxIdx !== null ? photos[lightboxIdx] : null;
+  if (clientView && photos.length === 0) return null;
 
   return (
     <>
@@ -109,7 +117,7 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
             현장 사진
             {photos.length > 0 && <span className="ml-1.5 text-xs text-muted-foreground font-normal">{photos.length}장</span>}
           </h2>
-          <label className="flex items-center gap-1 text-xs font-semibold text-primary pressable cursor-pointer">
+          {!clientView && <label className="flex items-center gap-1 text-xs font-semibold text-primary pressable cursor-pointer">
             <Camera size={14} />
             <span>{uploading > 0 ? `업로드 중... (${uploading})` : "추가"}</span>
             <input
@@ -120,7 +128,7 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
               onChange={handleAdd}
               disabled={uploading > 0}
             />
-          </label>
+          </label>}
         </div>
 
         {photos.length === 0 ? (
@@ -149,7 +157,7 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={p.url}
-                    alt={p.memo ?? ""}
+                    alt={clientView ? "" : p.memo ?? ""}
                     loading="lazy"
                     decoding="async"
                     className="w-24 h-24 object-cover border border-border/40"
@@ -159,18 +167,20 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
                     survives the parent's overflow-x-auto (which implicitly
                     clips vertical too). Dark bubble + white X stays visible
                     on top of any image. */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setConfirmDeleteIdx(i);
-                  }}
-                  className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white grid place-items-center pressable shadow-sm"
-                  aria-label="사진 삭제"
-                >
-                  <X size={13} strokeWidth={2.5} />
-                </button>
-                {p.memo && (
+                {!clientView && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmDeleteIdx(i);
+                    }}
+                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white grid place-items-center pressable shadow-sm"
+                    aria-label="사진 삭제"
+                  >
+                    <X size={13} strokeWidth={2.5} />
+                  </button>
+                )}
+                {p.memo && !clientView && (
                   <p className="text-[11px] text-muted-foreground mt-1.5 w-24 truncate">{p.memo}</p>
                 )}
               </div>
@@ -189,17 +199,19 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
           <div className="flex items-center justify-between p-4 text-white text-sm">
             <span className="tabular-nums">{lightboxIdx + 1} / {photos.length}</span>
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setConfirmDeleteIdx(lightboxIdx);
-                }}
-                className="flex items-center gap-1 px-3 h-9 rounded-full bg-white/10 text-white text-xs font-semibold pressable"
-                aria-label="이 사진 삭제"
-              >
-                <Trash2 size={14} />삭제
-              </button>
+              {!clientView && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setConfirmDeleteIdx(lightboxIdx);
+                  }}
+                  className="flex items-center gap-1 px-3 h-9 rounded-full bg-white/10 text-white text-xs font-semibold pressable"
+                  aria-label="이 사진 삭제"
+                >
+                  <Trash2 size={14} />삭제
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {
@@ -219,7 +231,7 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={lightbox.url}
-              alt={lightbox.memo ?? ""}
+              alt={clientView ? "" : lightbox.memo ?? ""}
               className="max-h-full max-w-full object-contain"
               onClick={(e) => e.stopPropagation()}
             />
@@ -237,7 +249,7 @@ export function SitePhotos({ siteId, initialPhotos }: { siteId: string; initialP
               <ChevronLeft size={20} />
             </button>
             <div className="flex-1 text-center text-xs text-white/70 truncate">
-              {lightbox.memo || ""}
+              {clientView ? "" : lightbox.memo || ""}
             </div>
             <button
               type="button"

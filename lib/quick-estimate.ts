@@ -4,7 +4,7 @@
  * 공사 유형 + 시공면적 + 평당가(부가세 별도) 세 가지만 받아 **일반 견적과 같은 Estimate** 를 만든다:
  *   - 라인 = 새 견적 폼에 유형·면적만 넣었을 때와 같은 값 (lib/estimate-defaults.ts defaultEstimatePayload
  *            → parseEstimateBody → computeEstimate, 사용자 설정 기본값)
- *   - 가격 = 공급가 = round(평당가 × 평수), 마진은 원가 기준 역산 (calcFromSupplyPrice, marginMode 'amount')
+ *   - 가격 = 공급가 = round(평당가 × 평수), 마진은 원가 기준 역산 (calcFromSupplyPrice, marginMode 'pyeong')
  *            — 견적 상세의 평당가 입력과 같은 규칙. 부가세 포함 여부는 설정 기본값.
  * 화면 미리보기(클라이언트)와 서버 라우트가 이 모듈을 같이 쓴다 — 순수 함수, 서버 전용 import 금지.
  * 오류 문구는 번개 견적 화면에 있는 칸(유형·면적·평당가) 기준으로 쓴다 — 화면에 없는 칸 이름을 보여 주지 않는다.

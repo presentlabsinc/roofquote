@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUserAndSettings } from "@/lib/auth";
 import { EstimateFormWithDraft } from "./EstimateFormWithDraft";
 import { AppHeader } from "@/components/AppHeader";
+import { InternalScreen } from "@/components/ClientView";
+import { readClientView } from "@/lib/client-view-server";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +21,8 @@ export default async function NewEstimatePage({
 
   // Both queries scoped to the user via site.userId. Estimate ownership
   // flows through the site relation (no userId column on Estimate directly).
-  const [site, existing] = await Promise.all([
+  const [clientView, site, existing] = await Promise.all([
+    readClientView(),
     prisma.site.findFirst({ where: { id, userId: user.id } }),
     edit
       ? prisma.estimate.findFirst({ where: { id: edit, site: { userId: user.id } } })
@@ -34,7 +37,7 @@ export default async function NewEstimatePage({
   const isEditing = !!existing;
 
   return (
-    <>
+    <InternalScreen title={isEditing ? "견적 수정" : "견적 만들기"} serverHidden={clientView}>
       <AppHeader
         title={isEditing ? "견적 수정" : "견적 만들기"}
         subtitle={site.customerName}
@@ -43,6 +46,6 @@ export default async function NewEstimatePage({
         {/* 초안 자동 저장·복원 — 키는 사용자·현장·견적별 (lib/estimate-draft.ts) */}
         <EstimateFormWithDraft siteId={id} userId={user.id} settings={settings} existing={existing ?? undefined} />
       </div>
-    </>
+    </InternalScreen>
   );
 }

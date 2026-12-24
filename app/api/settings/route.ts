@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserAndSettings } from "@/lib/auth";
+import { isCompanyNameFilled } from "@/lib/company";
 import { SettingsInputError, sanitizeSettingsData } from "@/lib/settings-input";
 
 /**
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
   if (typeof raw === "object" && raw !== null && (raw as Record<string, unknown>).activePresetId === null) {
     data.activePresetId = null;
   }
-  if (typeof data.companyName === "string" && !data.companyName.trim()) {
+  if (typeof data.companyName === "string" && !isCompanyNameFilled(data.companyName)) {
     return NextResponse.json({ error: "회사명을 입력해 주세요" }, { status: 400 });
   }
 

@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUserAndSettings } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
+import { InternalScreen } from "@/components/ClientView";
+import { readClientView } from "@/lib/client-view-server";
 import { QuickEstimateForm } from "./QuickEstimateForm";
 
 export const dynamic = "force-dynamic";
@@ -10,15 +12,18 @@ export const dynamic = "force-dynamic";
 export default async function QuickEstimatePage({ params }: { params: Promise<{ id: string }> }) {
   const { user, settings } = await requireUserAndSettings();
   const { id } = await params;
-  const site = await prisma.site.findFirst({ where: { id, userId: user.id } });
+  const [clientView, site] = await Promise.all([
+    readClientView(),
+    prisma.site.findFirst({ where: { id, userId: user.id } }),
+  ]);
   if (!site) notFound();
 
   return (
-    <>
+    <InternalScreen title="번개 견적" serverHidden={clientView}>
       <AppHeader title="번개 견적" subtitle={site.customerName} />
       <div className="max-w-lg mx-auto px-4 pt-4">
         <QuickEstimateForm siteId={id} userId={user.id} settings={settings} />
       </div>
-    </>
+    </InternalScreen>
   );
 }

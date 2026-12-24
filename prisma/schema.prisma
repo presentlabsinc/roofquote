@@ -357,7 +357,7 @@ model Estimate {
 
   // Summary snapshot (must equal sum of lineItems)
   totalCost    Int
-  marginMode   String  // 'percent' | 'amount' | 'finalPrice'
+  marginMode   String  // 'percent' | 'amount' | 'finalPrice' | 'pyeong' (lib/price-basis.ts)
   marginRate   Float   // final applied margin rate (incl. back-calculation result)
   marginAmount Int     // final applied margin in won
   supplyPrice  Int     // totalCost + marginAmount

@@ -1,21 +1,49 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Settings, Plus } from "lucide-react";
+import { EyeOff, Home, Settings, Plus } from "lucide-react";
+import { setClientView, useClientView } from "@/lib/client-view";
 import { cn } from "@/lib/utils";
 
 export function BottomNav() {
   const pathname = usePathname();
+  const clientView = useClientView(false);
 
-  // Hide on focused task flows + auth pages (the auth pages don't have a
-  // signed-in user to navigate; middleware bounces unauthed users to /login).
+  // Hide on auth pages (no signed-in user to navigate) + the preview (it has its own sticky actions).
   if (
     pathname === "/login" ||
     pathname.startsWith("/auth/") ||
+    pathname.endsWith("/preview")
+  ) return null;
+
+  // 고객 보기 중엔 메뉴 자리에 모드 표시 + 끄는 단추만 — 고객이 만지다 다른 현장·설정으로 넘어가지 않게.
+  // 가려진 화면(InternalScreen)과 오류 화면에서도 끄는 길은 언제나 이 막대다.
+  if (clientView) {
+    return (
+      <div className="fixed bottom-0 left-0 right-0 z-40 safe-x">
+        <div className="max-w-lg mx-auto px-3 pb-2 safe-bottom">
+          <div className="glass border border-amber-300/70 rounded-3xl shadow-lg shadow-black/5 flex items-center justify-between h-16 pl-5 pr-3">
+            <span className="flex items-center gap-2 text-sm font-semibold text-amber-800">
+              <EyeOff size={18} /> 고객 보기 중
+            </span>
+            <button
+              type="button"
+              onClick={() => setClientView(false)}
+              className="h-11 px-4 rounded-2xl bg-amber-100 text-amber-800 text-sm font-semibold pressable"
+            >
+              내부 보기로
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Focused task flows — 화면 아래에 제출 단추가 있다 (StickySubmit).
+  if (
     pathname === "/sites/new" ||
     pathname.endsWith("/estimates/new") ||
-    pathname.endsWith("/estimates/quick") ||
-    pathname.endsWith("/preview")
+    pathname.endsWith("/estimates/quick")
   ) return null;
 
   return (

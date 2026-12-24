@@ -12,7 +12,9 @@ import { Building2, Coins, Ruler, Zap } from "lucide-react";
 import type { PricingSettings } from "@prisma/client";
 import { Input } from "@/components/ui/input";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
+import { CompanyInfoDialog } from "@/components/CompanyInfoDialog";
 import { StickySubmit } from "@/app/sites/new/NewSiteForm";
+import { cleanCompanyName, COMPANY_NAME_REQUIRED_CODE } from "@/lib/company";
 import { pyeongToSqm, sqmToPyeong } from "@/lib/calculations";
 import { previewQuickEstimate, quickErrorMessage, QUICK_NETWORK_ERROR } from "@/lib/quick-estimate";
 import { CONSTRUCTION_TYPES, type ConstructionType } from "@/lib/types";
@@ -56,6 +58,7 @@ function fmt(n: number) { return n.toLocaleString("ko-KR"); }
 export function QuickEstimateForm({ siteId, userId, settings }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [askCompany, setAskCompany] = useState(false); // 회사명이 없을 때 그 자리에서 묻기 (입력값 유지)
   const [constructionType, setConstructionType] = useState<ConstructionType | null>(null);
   const [sqmInput, setSqmInput] = useState("");
   const [pyeongInput, setPyeongInput] = useState("");
@@ -114,6 +117,11 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
     }
     if (!res.ok) {
       const err = await res.json().catch(() => null);
+      if (err?.code === COMPANY_NAME_REQUIRED_CODE) {
+        setAskCompany(true);
+        setSaving(false);
+        return;
+      }
       const message = quickErrorMessage(res.status, err?.error);
       if (res.status === 401) {
         // 세션 만료 (현장에서 폰을 오래 둔 경우 등) — 로그인 후 이 화면으로 돌아오게.
@@ -267,6 +275,14 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
         onClick={handleCreate}
         disabled={saving || !ready}
         label={saving ? "만드는 중..." : "번개 견적 만들기"}
+      />
+      <CompanyInfoDialog
+        open={askCompany}
+        onOpenChange={setAskCompany}
+        defaultName={cleanCompanyName(settings.companyName)}
+        defaultPhone={settings.companyPhone ?? ""}
+        submitLabel="저장하고 번개 견적 만들기"
+        onSaved={() => { void handleCreate(); }}
       />
     </>
   );

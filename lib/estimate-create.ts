@@ -2,7 +2,6 @@ import "server-only";
 import type { PricingSettings, Site } from "@prisma/client";
 import { prisma } from "./prisma";
 import { calcFromSupplyPrice, calcTotals } from "./calculations";
-import { PLACEHOLDER_COMPANY_NAME } from "./defaults";
 import { assertMoneyFitsDb, computeEstimate, estimateColumns, snapshotColumns, type EstimateInput } from "./estimate-input";
 
 /**
@@ -37,24 +36,13 @@ async function nextEstimateNumber(userId: string, start: number, now: Date): Pro
   return `${prefix}${String(seq).padStart(3, "0")}`;
 }
 
-/**
- * 회사명 자리표시 그대로면 고객 견적서에 "회사명을 설정에서 입력하세요"가 찍힌다 — 생성 전에 막는다.
- * 문제가 있으면 400 메시지, 없으면 null.
- */
-export function companyNameError(settings: Pick<PricingSettings, "companyName">): string | null {
-  if (!settings.companyName.trim() || settings.companyName === PLACEHOLDER_COMPANY_NAME) {
-    return "설정에서 회사명을 먼저 입력해 주세요";
-  }
-  return null;
-}
-
 export async function createEstimate(args: {
   userId: string;
   settings: PricingSettings;
   site: Site;
   input: EstimateInput;
   /**
-   * 공급가(부가세 전)를 정해서 만들 때 (번개 견적 — 평당가 × 평수). 마진은 원가 기준 역산, marginMode 'amount'.
+   * 공급가(부가세 전)를 정해서 만들 때 (번개 견적 — 평당가 × 평수). 마진은 원가 기준 역산, marginMode 'pyeong'.
    * 없으면 마진율(입력값 ?? 설정 기본 마진율)로 계산, marginMode 'percent'.
    */
   supplyPrice?: number;
@@ -67,7 +55,7 @@ export async function createEstimate(args: {
   const totals = calcTotals(lineItemDrafts, marginRate, vatIncl);
   const pricing = supplyPrice === undefined
     ? { marginMode: "percent", marginRate, ...totals }
-    : { marginMode: "amount", totalCost: totals.totalCost, ...calcFromSupplyPrice(totals.totalCost, supplyPrice, vatIncl) };
+    : { marginMode: "pyeong", totalCost: totals.totalCost, ...calcFromSupplyPrice(totals.totalCost, supplyPrice, vatIncl) };
   // 금액이 컬럼(32비트 정수)을 넘으면 저장이 500 으로 깨진다 — 그 전에 InputError (라우트가 400 으로).
   assertMoneyFitsDb(lineItemDrafts, pricing);
   const estimateNumber = await nextEstimateNumber(userId, settings.estimateNumberStart ?? 1, now);

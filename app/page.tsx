@@ -3,13 +3,17 @@ import { prisma } from "@/lib/prisma";
 import { requireUser, getOrCreatePricingSettings } from "@/lib/auth";
 import { MapPin, FileText, ChevronRight, Building2, Send } from "lucide-react";
 import { LargeTitle } from "@/components/AppHeader";
+import { InternalScreen } from "@/components/ClientView";
+import { readClientView } from "@/lib/client-view-server";
+import { isCompanyNameFilled } from "@/lib/company";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const user = await requireUser();
   // 설정과 현장 목록은 서로 독립 — 병렬로 (직렬이면 왕복 2번 비용).
-  const [settings, sites] = await Promise.all([
+  const [clientView, settings, sites] = await Promise.all([
+    readClientView(),
     getOrCreatePricingSettings(user.id),
     prisma.site.findMany({
       where: { userId: user.id },
@@ -22,12 +26,13 @@ export default async function HomePage() {
       orderBy: { createdAt: "desc" },
     }),
   ]);
+  const companyReady = isCompanyNameFilled(settings.companyName);
 
-  return (
+  const list = (
     <div className="max-w-lg mx-auto">
       <LargeTitle
         title="현장 목록"
-        subtitle={settings.companyName || "지붕공사 견적"}
+        subtitle={companyReady ? settings.companyName : "지붕공사 견적"}
         rightSlot={
           <span className="text-sm font-semibold text-muted-foreground bg-muted px-3 py-1.5 rounded-full">
             {sites.length}건
@@ -37,12 +42,9 @@ export default async function HomePage() {
 
       <div className="px-4 pb-4">
         {/* Onboarding banner — shown when companyName looks unfilled:
-            - empty / null
-            - still the placeholder seeded by getOrCreatePricingSettings
-            - looks like an email (legacy seed before we switched to placeholder) */}
-        {(!settings.companyName ||
-          settings.companyName.includes("설정에서") ||
-          settings.companyName.includes("@")) && (
+            - empty / the old placeholder sentence (lib/company.ts)
+            - looks like an email (legacy seed) */}
+        {(!companyReady || settings.companyName.includes("@")) && (
           <Link
             href="/settings"
             className="block mb-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl pressable"
@@ -120,6 +122,8 @@ export default async function HomePage() {
       </div>
     </div>
   );
+  // 고객 보기 중엔 목록 자체를 열지 않는다 — 다른 고객의 이름·주소·금액이 보이는 화면이라서.
+  return <InternalScreen title="현장 목록" serverHidden={clientView}>{list}</InternalScreen>;
 }
 
 function EmptyState() {

@@ -22,8 +22,8 @@ export default function LoginPage() {
           </Suspense>
 
           <p className="text-[11px] text-muted-foreground text-center mt-6 leading-relaxed">
-            가입은 관리자가 직접 만들어 드립니다.<br />
-            카카오 ID 또는 회사 이메일을 알려주세요.
+            초대받은 분만 쓸 수 있습니다.<br />
+            이 앱을 소개한 분에게 로그인할 카카오·구글 계정의 이메일을 알려 주세요.
           </p>
         </div>
       </div>

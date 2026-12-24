@@ -512,33 +512,58 @@ function CatalogRow({
           {perM > 0 && <span className="text-primary font-semibold"> · m당 {perM.toLocaleString("ko-KR")}원</span>}
         </span>
       </div>
-      <div className="flex items-center gap-2">
-        <div className="flex-1">
-          <NumberStepper
-            value={String(quantity)}
-            onChange={(v) => onUpdate({ quantity: parseFloat(v) || 0 })}
-            min={0}
-            max={9999}
-            step={item.unit === "m" ? 0.5 : 1}
-            unit={item.unit}
-          />
-        </div>
-        <span className="text-xs text-muted-foreground">×</span>
-        <div className="relative w-24 shrink-0">
-          <Input
-            type="number" inputMode="numeric"
-            value={unitPrice}
-            onChange={(e) => onUpdate({ unitPrice: parseInt(e.target.value) || 0 })}
-            className="h-12 pr-7 text-right text-sm tabular-nums rounded-2xl"
-          />
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">원</span>
-        </div>
+      <NumberStepper
+        value={String(quantity)}
+        onChange={(v) => onUpdate({ quantity: parseFloat(v) || 0 })}
+        min={0}
+        max={9999}
+        step={item.unit === "m" ? 0.5 : 1}
+        unit={item.unit}
+      />
+      <UnitPriceRow
+        unitPrice={unitPrice}
+        total={isActive ? quantity * unitPrice : null}
+        onChange={(n) => onUpdate({ unitPrice: n })}
+      />
+    </div>
+  );
+}
+
+/**
+ * 단가 + 합계 한 줄 — 수량 칸과 줄을 나눈다. 한 줄에 같이 두면 폰 폭에서 수량 칸이 한 자리만 보였다
+ * (40 을 넣어도 4 — 2026-12-24).
+ */
+function UnitPriceRow({ unitPrice, total, onChange, className = "", children }: {
+  unitPrice: number;
+  /** null = 아직 수량 0. */
+  total: number | null;
+  onChange: (n: number) => void;
+  className?: string;
+  /** 단가 칸 바로 뒤에 붙는 것 (직접 추가 항목의 '/ 단위'). */
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2">
+      <span className="text-xs text-muted-foreground shrink-0">단가</span>
+      <div className="relative w-30 shrink-0">
+        <BufferedNumberInput
+          value={unitPrice}
+          integer grouping
+          min={0}
+          emptyValue={0}
+          onValueChange={(n) => onChange(n ?? 0)}
+          aria-label="단가 (원)"
+          className={`h-11 pr-7 text-right tabular-nums rounded-xl ${className}`}
+        />
+        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">원</span>
       </div>
-      {isActive ? (
-        <div className="text-right text-[11px] font-semibold text-primary tabular-nums mt-1.5">
-          = {(quantity * unitPrice).toLocaleString("ko-KR")}원
-        </div>
-      ) : null}
+      {children}
+      {/* 폭이 모자라면 금액이 쪼개지지 않고 통째로 다음 줄 오른쪽으로 */}
+      {total !== null && (
+        <span className="ml-auto whitespace-nowrap text-sm font-semibold text-primary tabular-nums">
+          = {Math.round(total).toLocaleString("ko-KR")}원
+        </span>
+      )}
     </div>
   );
 }
@@ -568,38 +593,27 @@ function CustomRow({
           <X size={14} className="text-muted-foreground" />
         </button>
       </div>
-      <div className="flex items-center gap-2">
-        <div className="relative w-16 shrink-0">
-          <Input
-            value={selection.unit}
-            onChange={(e) => onUpdate({ unit: e.target.value })}
-            className="h-10 text-center text-sm rounded-xl bg-card"
-            placeholder="단위"
-          />
-        </div>
-        <div className="flex-1">
-          <NumberStepper
-            value={String(selection.quantity)}
-            onChange={(v) => onUpdate({ quantity: parseFloat(v) || 0 })}
-            min={0} max={9999} step={1}
-            unit={selection.unit}
-          />
-        </div>
-        <span className="text-xs text-muted-foreground">×</span>
-        <div className="relative w-24 shrink-0">
-          <Input
-            type="number" inputMode="numeric"
-            value={selection.unitPrice}
-            onChange={(e) => onUpdate({ unitPrice: parseInt(e.target.value) || 0 })}
-            className="h-12 pr-7 text-right text-sm tabular-nums rounded-2xl bg-card"
-            placeholder="단가"
-          />
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">원</span>
-        </div>
-      </div>
-      <div className="text-right text-[11px] font-semibold text-primary tabular-nums">
-        = {(selection.quantity * selection.unitPrice).toLocaleString("ko-KR")}원
-      </div>
+      <NumberStepper
+        value={String(selection.quantity)}
+        onChange={(v) => onUpdate({ quantity: parseFloat(v) || 0 })}
+        min={0} max={9999} step={1}
+        unit={selection.unit}
+      />
+      <UnitPriceRow
+        unitPrice={selection.unitPrice}
+        total={selection.quantity > 0 ? selection.quantity * selection.unitPrice : null}
+        onChange={(n) => onUpdate({ unitPrice: n })}
+        className="bg-card"
+      >
+        <span className="text-xs text-muted-foreground">/</span>
+        <Input
+          value={selection.unit}
+          onChange={(e) => onUpdate({ unit: e.target.value })}
+          className="w-14 h-11 text-center text-sm rounded-xl bg-card"
+          placeholder="단위"
+          aria-label="단위"
+        />
+      </UnitPriceRow>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
  *
  * - scale: 표시 배율 (비율 0.047 을 "4.7" 로 보이려면 100)
  * - integer: 저장값을 정수로 반올림 (원 단위 금액 등)
+ * - grouping: 포커스가 없을 때 천 단위 쉼표로 보여 준다 (30,000). 입력 중엔 친 글자 그대로
  * - emptyValue: 칸을 비웠을 때 올릴 값. 생략하면 빈 칸은 아무것도 올리지 않음(이전 값 유지).
  */
 type Props = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
@@ -20,13 +21,14 @@ type Props = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> &
   scale?: number;
   maxDecimals?: number;
   integer?: boolean;
+  grouping?: boolean;
   min?: number;
   max?: number;
   emptyValue?: number | "unset";
 };
 
 export function BufferedNumberInput({
-  value, onValueChange, scale = 1, maxDecimals = 2, integer = false, min, max, emptyValue,
+  value, onValueChange, scale = 1, maxDecimals = 2, integer = false, grouping = false, min, max, emptyValue,
   onFocus, onBlur, ...rest
 }: Props) {
   const [focused, setFocused] = useState(false);
@@ -38,12 +40,14 @@ export function BufferedNumberInput({
     return String(Math.round(v * scale * p) / p);
   };
 
+  const shown = toDisplay(value);
+
   return (
     <Input
       {...rest}
       type="text"
       inputMode={integer && scale === 1 ? "numeric" : "decimal"}
-      value={focused ? text : toDisplay(value)}
+      value={focused ? text : grouping && shown !== "" ? Number(shown).toLocaleString("ko-KR") : shown}
       onFocus={(e) => {
         setText(toDisplay(value));
         setFocused(true);

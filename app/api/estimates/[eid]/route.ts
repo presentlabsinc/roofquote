@@ -5,6 +5,8 @@ import { calcTotals, calcFromFinalPrice, calcFromSupplyPrice } from "@/lib/calcu
 import {
   InputError, assertMoneyFitsDb, computeEstimate, estimateColumns, parseEstimateBody, parseMarginRate, snapshotColumns,
 } from "@/lib/estimate-input";
+import { COMPANY_NAME_REQUIRED, isCompanyNameFilled } from "@/lib/company";
+import { keepPrice } from "@/lib/price-basis";
 import { removeForEstimates } from "@/lib/sent-pdf";
 import type { Estimate } from "@prisma/client";
 
@@ -25,36 +27,20 @@ function won(v: unknown, label: string, min = -MAX_WON): number {
 }
 
 /**
- * 라인 변경 후 합계 재계산. 사용자가 고정한 기준을 유지한다:
- *   finalPrice 모드 → 최종가 고정, 마진 역산 ("850만원 약속")
- *   amount 모드     → 마진 금액 고정 (평당가·마진 금액 입력 후 라인을 고쳐도 유지 — 2026-09-28)
- *   percent 모드    → 마진율 고정
+ * 라인을 쓰기 **전에** — 바뀐 뒤 합계가 DB 정수 범위를 넘으면 아무것도 저장하지 않고 400.
+ * (라인만 저장되고 합계 저장이 실패해, 라인과 합계가 어긋난 견적이 남던 문제)
  */
+function assertLinesFit(estimate: Estimate, nextLines: readonly { unitPrice: number; total: number }[]) {
+  assertMoneyFitsDb(nextLines, keepPrice(estimate, nextLines.reduce((s, l) => s + l.total, 0)));
+}
+
+/** 라인 변경 후 합계 재계산 — 사용자가 정한 기준(최종가·평당가·마진 금액·마진율)을 유지한다 (lib/price-basis). */
 async function recalcAndReturn(eid: string, estimate: Estimate) {
   const items = await prisma.estimateLineItem.findMany({ where: { estimateId: eid } });
   const totalCost = items.reduce((s, i) => s + i.total, 0);
-  let totals;
-  if (estimate.marginMode === "finalPrice") {
-    const derived = calcFromFinalPrice(totalCost, estimate.finalPrice, estimate.vatIncluded);
-    totals = { totalCost, ...derived, finalPrice: estimate.finalPrice };
-  } else if (estimate.marginMode === "amount" && totalCost + estimate.marginAmount > 0) {
-    // (공급가가 0 이하가 되면 — 손해 견적에서 라인을 줄인 경우 — 아래 마진율 기준으로 떨어뜨린다)
-    const supplyPrice = totalCost + estimate.marginAmount;
-    const vat = Math.round(supplyPrice * 0.1);
-    totals = {
-      totalCost,
-      marginAmount: estimate.marginAmount,
-      marginRate: supplyPrice > 0 ? estimate.marginAmount / supplyPrice : 0,
-      supplyPrice,
-      vat,
-      finalPrice: estimate.vatIncluded ? supplyPrice + vat : supplyPrice,
-    };
-  } else {
-    totals = calcTotals(items, estimate.marginRate, estimate.vatIncluded);
-  }
   const updated = await prisma.estimate.update({
     where: { id: eid },
-    data: { ...totals, marginMode: estimate.marginMode, vatIncluded: estimate.vatIncluded, updatedAt: new Date() },
+    data: { ...keepPrice(estimate, totalCost), vatIncluded: estimate.vatIncluded, updatedAt: new Date() },
     include: { lineItems: { orderBy: { sortOrder: "asc" } }, site: true },
   });
   return NextResponse.json(updated);
@@ -89,6 +75,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     // 1. Update line item total (manual edit)
     if (line && body.total !== undefined) {
       const total = won(body.total, "금액");
+      assertLinesFit(estimate, estimate.lineItems.map((l) => (l.id === line.id ? { ...l, total } : l)));
       await prisma.estimateLineItem.updateMany({
         where: { id: line.id, estimateId: eid },
         data: { total, isUserEdited: true },
@@ -98,15 +85,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
 
     // 2. Undo line item edit → restore total = quantity × unitPrice
     if (line && body.action === "undo") {
+      const total = Math.round(line.quantity * line.unitPrice);
+      assertLinesFit(estimate, estimate.lineItems.map((l) => (l.id === line.id ? { ...l, total } : l)));
       await prisma.estimateLineItem.updateMany({
         where: { id: line.id, estimateId: eid },
-        data: { total: Math.round(line.quantity * line.unitPrice), isUserEdited: false },
+        data: { total, isUserEdited: false },
       });
       return recalcAndReturn(eid, estimate);
     }
 
     // 3. Delete a line item
     if (line && body.action === "delete") {
+      assertLinesFit(estimate, estimate.lineItems.filter((l) => l.id !== line.id));
       await prisma.estimateLineItem.deleteMany({ where: { id: line.id, estimateId: eid } });
       return recalcAndReturn(eid, estimate);
     }
@@ -120,6 +110,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
       const unitPrice = won(n.unitPrice ?? 0, "단가", 0);
       const category = typeof n.category === "string" && LINE_CATEGORIES.includes(n.category) ? n.category : "other";
       const unit = typeof n.unit === "string" && n.unit.trim() ? n.unit.trim().slice(0, 20) : "식";
+      const total = Math.round(quantity * unitPrice);
+      assertLinesFit(estimate, [...estimate.lineItems, { unitPrice, total }]);
       const maxOrder = Math.max(0, ...estimate.lineItems.map((l) => l.sortOrder));
       await prisma.estimateLineItem.create({
         data: {
@@ -129,7 +121,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
           quantity,
           unit,
           unitPrice,
-          total: Math.round(quantity * unitPrice),
+          total,
           isUserEdited: true,
           sortOrder: maxOrder + 1,
         },
@@ -139,17 +131,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
 
     // ─── 5. Full edit (replace) = 재발행 ─────────────────────────────────
     // 라인 전체를 현재 설정(+견적별 override)으로 다시 만들고, 회사·고객·마진 분배 비율·발행일을
-    // 다시 스냅샷한다. 마진은 percent 모드로 초기화 (확인 다이얼로그에 고지됨).
+    // 다시 스냅샷한다. **정한 가격은 그대로 두고 마진이 바뀐다** (lib/price-basis — 2026-12-24 사용자 결정.
+    // 이전엔 설정 기본 마진율로 초기화). 본문에 marginRate 가 있을 때만 그 마진율로 다시 계산.
     // estimateNumber · pdfSentAt 은 유지.
     if (body.action === "replace") {
       const { settings } = await requireUserAndSettings();
+      if (!isCompanyNameFilled(settings.companyName)) return NextResponse.json(COMPANY_NAME_REQUIRED, { status: 400 });
       const input = parseEstimateBody(body);
-      const marginRate = input.marginRate ?? settings.defaultMarginRate;
       const vatIncl = input.vatIncluded ?? estimate.vatIncluded;
       const { lineItemDrafts, effectiveLossRate } = computeEstimate(settings, input);
-      const totals = calcTotals(lineItemDrafts, marginRate, vatIncl);
+      const pricing = input.marginRate !== undefined
+        ? { marginMode: "percent", marginRate: input.marginRate, ...calcTotals(lineItemDrafts, input.marginRate, vatIncl) }
+        : keepPrice(estimate, lineItemDrafts.reduce((s, i) => s + i.total, 0), { areaM2: input.areaM2, vatIncluded: vatIncl });
       // 생성과 같은 저장 범위 확인 — 넘으면 InputError → 아래 catch 가 400 (이전엔 DB 오류로 500).
-      assertMoneyFitsDb(lineItemDrafts, totals);
+      assertMoneyFitsDb(lineItemDrafts, pricing);
       const now = new Date();
 
       await prisma.$transaction(async (tx) => {
@@ -158,9 +153,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
           where: { id: eid },
           data: {
             ...estimateColumns(input, effectiveLossRate),
-            ...totals,
-            marginMode: "percent",
-            marginRate,
+            ...pricing,
             vatIncluded: vatIncl,
             paymentTerms: input.paymentTerms ?? estimate.paymentTerms,
             validityDays: input.validityDays ?? estimate.validityDays,
@@ -209,7 +202,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
       return NextResponse.json(updated);
     }
 
-    // 7b. 평당가 입력 → 공급가 지정. 마진은 **서버의 현재 원가** 기준으로 역산 (mode 'amount').
+    // 7b. 평당가 입력 → 공급가 지정. 마진은 **서버의 현재 원가** 기준으로 역산 (mode 'pyeong' —
+    //     이후 원가가 바뀌어도 평당가가 유지된다. 2026-12-24 이전 견적은 'amount' 로 저장돼 마진 금액이 유지).
     //     클라이언트가 계산한 마진 차액을 보내면, 화면이 오래된 상태일 때 입력한 평당가와 다른
     //     공급가가 저장됐다 (2026-09-28).
     //     계산은 번개 견적과 같은 calcFromSupplyPrice (2026-10-01).
@@ -219,7 +213,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
         where: { id: eid },
         data: {
           ...calcFromSupplyPrice(estimate.totalCost, supplyPrice, estimate.vatIncluded),
-          marginMode: "amount", updatedAt: new Date(),
+          marginMode: "pyeong", updatedAt: new Date(),
         },
         include: { lineItems: { orderBy: { sortOrder: "asc" } }, site: true },
       });
@@ -243,7 +237,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     //    (2026-09-28 리뷰). 모드는 그대로 두어 이후 라인 수정은 새 최종가를 기준으로 유지.
     if (body.vatIncluded !== undefined) {
       if (typeof body.vatIncluded !== "boolean") return bad("부가세 값이 올바르지 않습니다");
-      const vat = Math.round(estimate.supplyPrice * 0.1);
+      // 최종가로 정한 견적의 부가세는 '최종가 − 공급가'라 공급가×10% 와 1원 다를 수 있다. 저장된 값을 그대로
+      // 써야 껐다 켰을 때 500만원이 5,000,001원이 되지 않는다.
+      const tenPct = Math.round(estimate.supplyPrice * 0.1);
+      const vat = Math.abs(estimate.vat - tenPct) <= 1 ? estimate.vat : tenPct;
       const updated = await prisma.estimate.update({
         where: { id: eid },
         data: {

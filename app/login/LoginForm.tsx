@@ -1,10 +1,14 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, Loader2 } from "lucide-react";
+import { ExternalLink, Mail, Loader2 } from "lucide-react";
 import { supabaseBrowser } from "@/lib/supabase";
+import { isKakaoInApp, openInExternalBrowser } from "@/lib/kakao-inapp";
+import { LOGIN_ERROR_TEXT, loginErrorCode } from "@/lib/login-error";
 import { safeNextPath } from "@/lib/safe-redirect";
+
+const noopSubscribe = () => () => {};
 
 /**
  * Login form — three sign-in paths:
@@ -23,7 +27,7 @@ function loginErrorMessage(raw: string): string {
   const m = raw.toLowerCase();
   if (m.includes("invalid login credentials")) return "이메일 또는 비밀번호가 맞지 않습니다";
   if (m.includes("email not confirmed")) return "이메일 인증이 아직 안 된 계정입니다";
-  if (m.includes("signups not allowed") || m.includes("signup")) return "등록되지 않은 계정입니다 — 관리자에게 계정 생성을 요청해 주세요";
+  if (m.includes("signups not allowed") || m.includes("signup")) return "아직 등록되지 않은 계정입니다 — 이 앱을 소개한 분에게 등록을 요청해 주세요";
   if (m.includes("network") || m.includes("fetch")) return "네트워크 연결을 확인해 주세요";
   return raw;
 }
@@ -33,12 +37,11 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   // 같은 사이트 내부 경로만 — 외부 URL 로 튕기는 오픈 리다이렉트 차단.
   const next = safeNextPath(searchParams.get("next"));
-  const callbackError = searchParams.get("error");
-
-  // OAuth 콜백 실패(?error=oauth)를 알려줌 — URL 값은 신호로만 쓰고 문구는 고정 (임의 문구 주입 방지).
-  useEffect(() => {
-    if (callbackError) toast.error("로그인에 실패했습니다. 다시 시도해 주세요.");
-  }, [callbackError]);
+  // 소셜 로그인이 거절된 까닭 — URL 값은 신호로만 쓰고 문구는 고정 (임의 문구 주입 방지).
+  // 사라지는 토스트가 아니라 화면에 남긴다: 무엇을 해야 하는지(등록 요청)가 들어 있어서.
+  const refused = loginErrorCode(searchParams);
+  // 카톡으로 받은 링크를 누르면 카톡 안 브라우저로 열린다 — 거기선 견적서 PDF 를 못 보내므로 첫 화면에서 알린다.
+  const inKakao = useSyncExternalStore(noopSubscribe, isKakaoInApp, () => false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -85,6 +88,32 @@ export function LoginForm() {
 
   return (
     <div className="space-y-3">
+      {inKakao && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-bold text-amber-900">크롬이나 사파리에서 열어 주세요</p>
+          <p className="text-xs text-amber-800 mt-1 leading-relaxed">
+            카카오톡 안에서는 견적서 PDF를 보낼 수 없습니다. 로그인하기 전에 옮기면 한 번만 로그인하면 됩니다.
+          </p>
+          <button
+            type="button"
+            onClick={openInExternalBrowser}
+            className="mt-3 w-full h-12 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 pressable"
+          >
+            <ExternalLink size={16} /> 크롬·사파리로 열기
+          </button>
+          <p className="text-[11px] text-amber-800/80 mt-2 text-center">
+            안 열리면 화면의 메뉴(⋮ 또는 공유)에서 &lsquo;다른 브라우저로 열기&rsquo;를 눌러 주세요
+          </p>
+        </div>
+      )}
+
+      {refused && (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4">
+          <p className="text-sm font-bold text-red-800">{LOGIN_ERROR_TEXT[refused].title}</p>
+          <p className="text-xs text-red-700 mt-1 leading-relaxed">{LOGIN_ERROR_TEXT[refused].detail}</p>
+        </div>
+      )}
+
       {/* Kakao — most prominent because it's the dominant Korean choice */}
       <button
         type="button"
@@ -133,7 +162,7 @@ export function LoginForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="이메일"
-          className="w-full h-12 rounded-2xl border border-border px-4 text-sm bg-card focus:outline-none focus:border-primary"
+          className="w-full h-12 rounded-2xl border border-border px-4 text-base bg-card focus:outline-none focus:border-primary"
           disabled={busy !== null}
         />
         <input
@@ -142,7 +171,7 @@ export function LoginForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="비밀번호"
-          className="w-full h-12 rounded-2xl border border-border px-4 text-sm bg-card focus:outline-none focus:border-primary"
+          className="w-full h-12 rounded-2xl border border-border px-4 text-base bg-card focus:outline-none focus:border-primary"
           disabled={busy !== null}
         />
         <button

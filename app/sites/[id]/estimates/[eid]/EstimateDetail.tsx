@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronUp, Edit2, Check, Eye, EyeOff, Pencil, Undo2, Trash2, FileText, Edit3, Plus, X, ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronUp, Edit2, Check, Eye, Pencil, Undo2, Trash2, FileText, Edit3, Plus, X, ExternalLink } from "lucide-react";
 import type { Estimate, EstimateLineItem, Site } from "@prisma/client";
 import { distributeMarginForDisplay, type MarginDistributionRatios } from "@/lib/calculations";
+import { setClientView, useClientView } from "@/lib/client-view";
+import { settlePriceToasts } from "@/lib/price-toast";
 import type { SentPdfEntry } from "@/lib/sent-pdf-path";
 
 type FullEstimate = Estimate & { lineItems: EstimateLineItem[]; site: Site };
@@ -31,12 +33,20 @@ const CATEGORY_COLORS: Record<string, string> = {
 function fmt(n: number) { return n.toLocaleString("ko-KR"); }
 function fmtKrw(n: number) { return fmt(n) + "원"; }
 
+/** 정한 기준 (marginMode) — 원가가 바뀌어도 이 값이 그대로 남는다 (lib/price-basis.ts). */
+const KEPT_LABEL: Record<string, string> = {
+  finalPrice: "최종 견적가", pyeong: "평당가", amount: "마진 금액", percent: "마진율",
+};
+
 export function EstimateDetail({
   estimate: initial,
   marginRatios = { material: 0.5, labor: 0.25, profit: 0.25 },
+  serverClientView,
 }: {
   estimate: FullEstimate;
   marginRatios?: MarginDistributionRatios;
+  /** 서버가 읽은 고객 보기 여부 (lib/client-view-server.ts). */
+  serverClientView: boolean;
 }) {
   const router = useRouter();
   const [est, setEst] = useState<FullEstimate>(initial);
@@ -49,7 +59,8 @@ export function EstimateDetail({
     setEst(initial);
   }
   const [expanded, setExpanded] = useState(true);
-  const [clientView, setClientView] = useState(false); // 고객 보기 모드
+  // 고객 보기 — 앱 전체에 걸리는 모드 (미리보기에 다녀와도 유지). 켜진 동안 이 화면은 읽기 전용.
+  const clientView = useClientView(serverClientView);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [lineEditVal, setLineEditVal] = useState("");
   const [editingMargin, setEditingMargin] = useState<"rate" | "amount" | "final" | "pyeong" | null>(null);
@@ -64,6 +75,7 @@ export function EstimateDetail({
     if (busy) throw new Error("이전 변경을 저장하는 중입니다");
     setBusy(true);
     try {
+      await settlePriceToasts(); // 저장 안내의 단추로 바꾸던 가격이 있으면 끝난 뒤에
       const res = await fetch(`/api/estimates/${est.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -81,6 +93,17 @@ export function EstimateDetail({
       setBusy(false);
     }
   }, [est.id, busy, router]);
+
+  function enterClientView() {
+    // 편집 중이던 칸(원가·마진)과 떠 있는 토스트(원가·마진이 적힌 수정 안내)를 먼저 치운다.
+    setEditingLineId(null);
+    setEditingMargin(null);
+    setPendingDelete(null);
+    setAdding(false);
+    toast.dismiss();
+    setClientView(true);
+    window.scrollTo({ top: 0 });
+  }
 
   /** 숫자 입력 파싱 — 빈 값은 null (= 편집 취소), 숫자가 아니면 NaN. */
   function parseNum(v: string): number | null {
@@ -134,8 +157,8 @@ export function EstimateDetail({
       } else if (editingMargin === "amount") {
         await patch({ marginAmount: Math.round(n) });
       } else if (editingMargin === "pyeong") {
-        // 평당가 × 평수 = 공급가(VAT 전). 서버가 자기 원가 기준으로 마진을 역산 (mode 'amount'
-        // — VAT 를 토글해도 평당가 유지).
+        // 평당가 × 평수 = 공급가(VAT 전). 서버가 자기 원가 기준으로 마진을 역산 (mode 'pyeong'
+        // — VAT 를 토글하거나 원가가 바뀌어도 평당가 유지).
         if (pyeong <= 0) {
           toast.error("면적이 0이라 평당가를 적용할 수 없습니다");
           setEditingMargin(null);
@@ -219,24 +242,22 @@ export function EstimateDetail({
 
   return (
     <div className="space-y-3 pb-48">
-      {/* Client-safe view toggle bar */}
-      <div className="flex items-center justify-between bg-card rounded-2xl border border-border/60 px-3 py-2.5">
-        <div className="flex items-center gap-2 text-xs">
-          {clientView ? (
-            <><EyeOff size={14} className="text-amber-600" /><span className="font-medium text-amber-700">고객 보기 모드</span></>
-          ) : (
-            <><Eye size={14} className="text-muted-foreground" /><span className="text-muted-foreground">내부 보기 (원가/마진 표시)</span></>
-          )}
+      {/* 고객 보기 켜기 — 끄는 단추는 화면 아래 막대 (BottomNav) */}
+      {!clientView && (
+        <div className="flex items-center justify-between bg-card rounded-2xl border border-border/60 pl-3 pr-2 py-1.5">
+          <div className="flex items-center gap-2 text-xs">
+            <Eye size={14} className="text-muted-foreground" />
+            <span className="text-muted-foreground">내부 보기 (원가/마진 표시)</span>
+          </div>
+          <button
+            type="button"
+            onClick={enterClientView}
+            className="min-h-11 px-4 rounded-2xl text-xs font-semibold bg-primary/10 text-primary pressable"
+          >
+            고객 보기
+          </button>
         </div>
-        <button
-          onClick={() => setClientView((v) => !v)}
-          className={`text-xs font-semibold px-3 py-1.5 rounded-full pressable ${
-            clientView ? "bg-amber-100 text-amber-700" : "bg-primary/10 text-primary"
-          }`}
-        >
-          {clientView ? "내부 보기로" : "고객 보기"}
-        </button>
-      </div>
+      )}
 
       {/* Hero: Final price */}
       <div className="bg-gradient-to-br from-primary to-blue-700 rounded-3xl p-5 text-white shadow-xl shadow-primary/20">
@@ -244,8 +265,9 @@ export function EstimateDetail({
           <span className="text-white/70 text-xs font-medium uppercase tracking-wider">
             최종 견적가{est.estimateNumber ? <span className="ml-1.5 normal-case tracking-normal text-white/50 tabular-nums">No. {est.estimateNumber}</span> : null}
           </span>
-          {/* VAT 라벨은 스위치 밖, 세그먼트 토글은 포함/별도만 */}
-          <div className="flex items-center gap-2">
+          {/* VAT 라벨은 스위치 밖, 세그먼트 토글은 포함/별도만. 고객 보기에선 숨김 —
+              고객이 눌러 보다 최종가가 바뀐 채 저장되지 않게 (포함/별도는 금액 아래 글자로). */}
+          {!clientView && <div className="flex items-center gap-2">
             <span className="text-[11px] font-bold text-white/60 tracking-wide">VAT</span>
             <div className="flex items-center gap-0.5 bg-white/15 rounded-full p-0.5">
               <button
@@ -265,7 +287,7 @@ export function EstimateDetail({
                 별도
               </button>
             </div>
-          </div>
+          </div>}
         </div>
         <p className="text-[34px] font-bold leading-none tabular-nums mb-1">{fmt(est.finalPrice)}<span className="text-lg font-medium ml-1.5 text-white/80">원</span></p>
         <p className="text-[11px] font-medium text-white/70 mb-4">{vatLabel}</p>
@@ -312,10 +334,18 @@ export function EstimateDetail({
         <>
           {/* Margin controls */}
           <div className="bg-card rounded-2xl border border-border/60 p-4">
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-2">
               <Pencil size={16} className="text-primary" />
-              <h2 className="font-semibold text-foreground text-sm">마진 조정</h2>
+              <h2 className="font-semibold text-foreground text-sm flex-1">마진 조정</h2>
+              <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                {KEPT_LABEL[est.marginMode] ?? KEPT_LABEL.percent} 고정
+              </span>
             </div>
+            <p className="text-[11px] text-muted-foreground mt-1 mb-3">
+              {est.marginMode === "finalPrice" || est.marginMode === "pyeong"
+                ? "원가가 바뀌어도 가격은 그대로 두고 마진이 바뀝니다"
+                : "원가가 바뀌면 최종가도 같이 바뀝니다"}
+            </p>
 
             {/* 평당가 → 마진율 → 마진금액 → 최종견적가직접 순서.
                 평당가는 VAT 전 공급가 기준 — VAT 토글해도 안 흔들림.
@@ -513,8 +543,9 @@ export function EstimateDetail({
         </>
       )}
 
-      {/* Terms — visible in both views, inline editable */}
+      {/* Terms — visible in both views, inline editable (고객 보기에선 읽기 전용) */}
       <TermsCard
+        readOnly={clientView}
         paymentTerms={est.paymentTerms}
         validityDays={est.validityDays}
         onSavePayment={async (v) => {
@@ -527,7 +558,7 @@ export function EstimateDetail({
         }}
       />
 
-      {est.pdfSentAt && (
+      {est.pdfSentAt && !clientView && (
         <p className="text-center text-[11px] text-muted-foreground py-1">
           마지막 발송: {new Date(est.pdfSentAt).toLocaleString("ko-KR")}
         </p>
@@ -537,9 +568,21 @@ export function EstimateDetail({
       <SentPdfList estimateId={est.id} latestPath={est.pdfUrl} hidden={clientView} />
 
       {/* Edit input + Delete — destructive actions grouped at the bottom */}
-      <EditEstimateButton estimateId={est.id} siteId={est.siteId} />
-      <DeleteEstimateButton estimateId={est.id} siteId={est.siteId} />
-
+      {!clientView && (
+        <>
+          <EditEstimateButton
+            estimateId={est.id}
+            siteId={est.siteId}
+            keptNote={
+              est.marginMode === "finalPrice" ? `정한 최종 견적가 ${fmtKrw(est.finalPrice)}은 그대로 두고 마진이 바뀝니다.`
+              : est.marginMode === "pyeong" ? `정한 평당가 ${fmtKrw(pricePerPyeong)}은 그대로 두고 마진이 바뀝니다.`
+              : est.marginMode === "amount" ? `마진 금액 ${fmtKrw(est.marginAmount)}은 그대로 두고, 원가가 바뀐 만큼 최종가가 바뀝니다.`
+              : `마진율 ${marginRatePct}%는 그대로 두고, 원가가 바뀐 만큼 최종가가 바뀝니다.`
+            }
+          />
+          <DeleteEstimateButton estimateId={est.id} siteId={est.siteId} />
+        </>
+      )}
 
       {/* Sticky action — sits above the BottomNav (which is at bottom-0). */}
       <div className="fixed bottom-24 left-0 right-0 z-30 safe-x pointer-events-none">
@@ -654,9 +697,10 @@ function EditableRow({
                 if (e.key === "Enter") onSave();
                 if (e.key === "Escape") onCancel();
               }}
-              className="h-10 pr-7 text-right text-sm tabular-nums rounded-lg"
+              // 단위 글자 폭만큼 비워 둔다 — '원/평'이 마지막 숫자를 덮던 문제.
+              className={`h-10 text-right tabular-nums rounded-lg ${unit.length > 1 ? "pr-11" : "pr-8"}`}
             />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{unit}</span>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">{unit}</span>
           </div>
           <Button size="sm" onClick={onSave} disabled={disabled} className="h-10 w-10 p-0 rounded-lg" aria-label="저장"><Check size={16} /></Button>
           <Button size="sm" variant="outline" onClick={onCancel} className="h-10 w-10 p-0 rounded-lg" aria-label="취소"><X size={16} /></Button>
@@ -691,7 +735,12 @@ function BreakdownRow({ label, value, danger }: { label: string; value: string; 
   );
 }
 
-function EditEstimateButton({ estimateId, siteId }: { estimateId: string; siteId: string }) {
+function EditEstimateButton({ estimateId, siteId, keptNote }: {
+  estimateId: string;
+  siteId: string;
+  /** 무엇이 그대로 남는지 (정한 가격 기준 — lib/price-basis.ts). */
+  keptNote: string;
+}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
 
@@ -708,9 +757,9 @@ function EditEstimateButton({ estimateId, siteId }: { estimateId: string; siteId
           </p>
           <ul className="text-[11px] text-muted-foreground space-y-0.5 pl-4 list-disc">
             <li>인라인으로 수정한 라인아이템 금액</li>
-            <li>마진율 / 평당가 / 최종가 직접 입력 (기본 마진율로 돌아감)</li>
             <li>견적 상세에서 직접 추가/삭제한 라인</li>
           </ul>
+          <p className="text-xs font-medium text-foreground bg-primary/5 rounded-xl px-3 py-2">{keptNote}</p>
           <p className="text-[11px] text-muted-foreground">
             입력 폼의 &apos;기타 비용&apos;은 유지됩니다 (2026-09-28 이전 견적은 다시 입력 필요).
             견적 번호와 발송 기록은 유지되고, 단가·회사 정보·고객 정보·발행일은 지금 기준으로 다시 저장됩니다 (재발행).
@@ -800,8 +849,10 @@ function DeleteEstimateButton({ estimateId, siteId }: { estimateId: string; site
 }
 
 function TermsCard({
-  paymentTerms, validityDays, onSavePayment, onSaveValidity,
+  readOnly, paymentTerms, validityDays, onSavePayment, onSaveValidity,
 }: {
+  /** 고객 보기 — 글자만 보이고 눌러도 편집이 열리지 않는다. */
+  readOnly: boolean;
   paymentTerms: string;
   validityDays: number;
   onSavePayment: (v: string) => Promise<void>;
@@ -819,6 +870,24 @@ function TermsCard({
     const n = parseInt(validityInput) || validityDays;
     await onSaveValidity(n);
     setEditing(null);
+  }
+
+  if (readOnly) {
+    return (
+      <div className="bg-card rounded-2xl border border-border/60 p-4">
+        <h2 className="font-semibold text-foreground text-sm mb-2">견적 조건</h2>
+        <dl className="text-sm divide-y divide-border/40">
+          <div className="flex justify-between gap-3 py-2.5">
+            <dt className="text-muted-foreground shrink-0">결제 조건</dt>
+            <dd className="font-medium text-foreground text-right">{paymentTerms}</dd>
+          </div>
+          <div className="flex justify-between gap-3 py-2.5">
+            <dt className="text-muted-foreground shrink-0">유효기간</dt>
+            <dd className="font-medium text-foreground tabular-nums">{validityDays}일</dd>
+          </div>
+        </dl>
+      </div>
+    );
   }
 
   return (

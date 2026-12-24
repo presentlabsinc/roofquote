@@ -73,6 +73,11 @@ import {
 } from "@/lib/estimate-defaults";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
 import { CatalogPicker } from "@/components/CatalogPicker";
+import { CompanyInfoDialog } from "@/components/CompanyInfoDialog";
+import { cleanCompanyName, COMPANY_NAME_REQUIRED_CODE } from "@/lib/company";
+import { isClientViewOn } from "@/lib/client-view";
+import { describeKeptPrice, priceBasisBody } from "@/lib/price-basis";
+import { PRICE_TOAST, trackPriceChange } from "@/lib/price-toast";
 import { applyCatalogPrices, DEFAULT_CATALOG, type CatalogSelection, type GroupModesMap } from "@/lib/catalog";
 import { StickySubmit } from "@/app/sites/new/NewSiteForm";
 import type { EstimateFormInitial } from "@/lib/estimate-draft";
@@ -109,6 +114,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
   const router = useRouter();
   const isEditing = !!existing;
   const [saving, setSaving] = useState(false);
+  const [askCompany, setAskCompany] = useState(false); // 회사명이 없을 때 그 자리에서 묻기
 
   // 초기값 출처 — 복원한 초안 > 수정할 견적 > 기본값. 수정 모드 여부(isEditing)는 existing 만 본다.
   const src: EstimateFormInitial | Estimate | undefined = initial ?? existing;
@@ -643,8 +649,17 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
         const ok = window.confirm("스테인리스 배수로 길이가 0입니다.\n정말 시공 안 하시나요? (예 = 계속 진행)");
         if (!ok) return;
       }
+      // 옥탑을 켜고 둘레를 비우면 견적서엔 '옥탑 포함'이라고 나오는데 외벽 자재는 계산되지 않는다.
+      if (scope.rooftopStructure && !(Number(payload.rooftopStructurePerimeterM) > 0)) {
+        const ok = window.confirm("옥탑 구조물 둘레가 0m라 옥탑 외벽 자재가 견적에 안 들어갑니다.\n이대로 계속할까요? (취소 = 둘레 입력)");
+        if (!ok) return;
+      }
     }
+    await submit();
+  }
 
+  /** 저장 요청 — 입력 확인은 handleCreate 가 끝냈다. 회사명을 그 자리에서 받은 뒤 이어서 부르기도 한다. */
+  async function submit() {
     setSaving(true);
     try {
       let url: string;
@@ -663,11 +678,17 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
       });
       if (!res.ok) {
         const err = await res.json();
+        if (err.code === COMPANY_NAME_REQUIRED_CODE) {
+          setAskCompany(true);
+          setSaving(false);
+          return;
+        }
         throw new Error(err.error ?? "실패");
       }
       const est = await res.json();
       markSubmitted(); // 초안 삭제 — 화면 이동(언마운트 저장) 전에
-      toast.success(isEditing ? "견적이 수정되었습니다" : "견적이 생성되었습니다");
+      if (isEditing && existing) toastKeptPrice(existing, est);
+      else toast.success("견적이 생성되었습니다");
       // 성공 시 saving 을 풀지 않는다 — 화면 전환 전 재클릭으로 견적이 중복 생성되던 문제.
       router.push(`/sites/${siteId}/estimates/${est.id}`);
       router.refresh();
@@ -677,6 +698,57 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
     }
   }
 
+  /**
+   * 수정 저장 뒤 안내 — 정한 가격은 그대로 두고 마진이 바뀐다 (lib/price-basis). 이 견적의 마진율이 설정의
+   * 기본 마진율과 다르면 한 번에 되돌릴 수 있게 단추를 같이 띄운다 (토스트는 상세 화면으로 옮겨가도 남는다).
+   */
+  function toastKeptPrice(before: Estimate, after: Estimate) {
+    // 응답을 기다리는 사이 고객 보기를 켰으면 원가·마진이 적힌 안내를 띄우지 않는다.
+    if (isClientViewOn()) { toast.success("저장되었습니다"); return; }
+    const { title, detail } = describeKeptPrice(before, after);
+    const rate = settings.defaultMarginRate;
+    const differs = Math.round(after.marginRate * 1000) !== Math.round(rate * 1000);
+    toast.success(title, {
+      id: PRICE_TOAST.kept,
+      description: detail,
+      duration: 10_000,
+      position: "bottom-center", // 위쪽이면 상세 화면의 '고객 보기' 단추를 덮는다 (아래 단추·메뉴 위로 띄우는 건 layout 의 offset)
+      action: differs
+        ? {
+            label: `기본 마진 ${Math.round(rate * 1000) / 10}%로`,
+            onClick: () => trackPriceChange(setPriceBasis(after.id, { marginRate: rate }, { undo: priceBasisBody(after) })),
+          }
+        : undefined,
+    });
+  }
+
+  /** 상세 화면으로 옮겨간 뒤에도 토스트 단추로 가격 기준을 바꾼다 — 잘못 눌러도 되돌릴 수 있게. */
+  async function setPriceBasis(
+    estimateId: string, body: Record<string, number>, { undo }: { undo?: Record<string, number> } = {},
+  ) {
+    try {
+      const res = await fetch(`/api/estimates/${estimateId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error();
+      const est = (await res.json()) as Estimate;
+      router.refresh();
+      if (isClientViewOn()) return; // 위와 같은 까닭 — '되돌리기' 단추도 고객 손에 가지 않게
+      toast.success(`최종가 ${est.finalPrice.toLocaleString("ko-KR")}원`, {
+        id: undo ? PRICE_TOAST.changed : PRICE_TOAST.restored,
+        description: undo ? "기본 마진율로 다시 계산했습니다" : "정한 가격으로 되돌렸습니다",
+        duration: 10_000,
+        position: "bottom-center",
+        action: undo
+          ? { label: "되돌리기", onClick: () => trackPriceChange(setPriceBasis(estimateId, undo)) }
+          : undefined,
+      });
+    } catch {
+      toast.error("가격을 바꾸지 못했습니다 — 마진 조정에서 직접 입력해 주세요");
+    }
+  }
 
   return (
     <>
@@ -1790,6 +1862,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
             : (isEditing ? "수정 저장" : "견적 계산하기")
         }
       />
+      <CompanyInfoDialog
+        open={askCompany}
+        onOpenChange={setAskCompany}
+        defaultName={cleanCompanyName(settings.companyName)}
+        defaultPhone={settings.companyPhone ?? ""}
+        submitLabel={isEditing ? "저장하고 견적 수정" : "저장하고 견적 만들기"}
+        onSaved={() => { void submit(); }}
+      />
     </>
   );
 }
@@ -1905,7 +1985,7 @@ const PricingOverridesSection = memo(function PricingOverridesSection({
                   return (
                     <div key={f.key} className="flex items-center gap-2">
                       <Label className="flex-1 text-xs text-muted-foreground">{f.label}</Label>
-                      <div className="relative w-32 shrink-0">
+                      <div className="relative w-40 shrink-0">
                         <BufferedNumberInput
                           value={isOverridden ? overrideVal : null}
                           scale={f.pct ? 100 : 1}

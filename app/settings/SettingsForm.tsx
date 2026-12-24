@@ -12,6 +12,7 @@ import type { PricingSettings } from "@prisma/client";
 import { MATERIAL_EFFECTIVE_WIDTH_MM, ROOF_SHAPES, type MaterialType } from "@/lib/types";
 import { convertMPriceToSqmPrice, lossRateForRoofShape } from "@/lib/calculations";
 import { CATALOG_CATEGORIES, DEFAULT_CATALOG, defaultGroupModes, groupCatalog } from "@/lib/catalog";
+import { cleanCompanyName, formatPhone, isCompanyNameFilled } from "@/lib/company";
 import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "@/lib/defaults";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
 import { uploadSeal } from "@/lib/upload-photo";
@@ -93,22 +94,6 @@ const NON_PRICING_KEYS = new Set([
 function sameValue(a: unknown, b: unknown): boolean {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
   return a === b;
-}
-
-/** 전화번호 자동 포맷 — 010-1234-5678 / 02-123-4567 / 031-123-4567 등.
- *  02(서울)는 지역번호 2자리, 그 외는 3자리. 입력 중 숫자만 받아 하이픈 자동 삽입. */
-function formatPhone(v: string): string {
-  const d = v.replace(/\D/g, "").slice(0, 11);
-  if (d.startsWith("02")) {
-    if (d.length <= 2) return d;
-    if (d.length <= 5) return `02-${d.slice(2)}`;
-    if (d.length <= 9) return `02-${d.slice(2, d.length - 4)}-${d.slice(d.length - 4)}`;
-    return `02-${d.slice(2, 6)}-${d.slice(6, 10)}`;
-  }
-  if (d.length <= 3) return d;
-  if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
-  if (d.length <= 10) return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(d.length - 4)}`;
-  return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7, 11)}`;
 }
 
 /** 사업자등록번호 자동 포맷 — xxx-xx-xxxxx (3-2-5, 총 10자리). */
@@ -276,6 +261,8 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     for (const k of ["companyPhone", "companyAddress", "businessRegistrationNumber", "sealImageUrl", "bankAccount", "noticeText"]) {
       out[k] = (dv[k] as string | null | undefined) ?? "";
     }
+    // 예전 계정의 회사명 칸에는 안내 문장이 진짜 글자로 들어 있다 — 빈 칸 + 회색 예시로 보여 준다.
+    out.companyName = cleanCompanyName(dv.companyName as string | null | undefined);
     out.lossRateMode = dv.lossRateMode === "manual" ? "manual" : "auto";
     return out as typeof DEFAULTS;
   });
@@ -332,7 +319,14 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     values,
     json: { materialWidths, accessoryLengths, insulationUnitAreas, catalogDefaults: catalogGroupDefaults, catalogPrices, thicknessMultipliers, roofShapeLossRates },
   });
-  const [savedSerialized, setSavedSerialized] = useState(currentSerialized);
+  // 예전 안내 문장이 붙어 저장된 회사명은 떼고 보여 주지만 서버엔 아직 옛 값이다 — '저장 안 한 변경'으로 시작한다.
+  const [savedSerialized, setSavedSerialized] = useState(() => {
+    const stored = defaultValues?.companyName ?? "";
+    // 안내 문장이 섞인 경우만 — 끝에 붙은 빈칸 정도는 고친 것으로 치지 않는다 (안 만졌는데 이탈 경고가 떴다).
+    if (!values.companyName || isCompanyNameFilled(stored)) return currentSerialized;
+    const s = JSON.parse(currentSerialized) as { values: Record<string, unknown> };
+    return JSON.stringify({ ...s, values: { ...s.values, companyName: stored } });
+  });
   const dirty = currentSerialized !== savedSerialized;
   // 의도한 새로고침(프리셋 전환·되돌리기) 직전에 켠다 — setState 는 새로고침 전에 반영되지 않아
   // 경고가 그대로 떴다.
@@ -424,11 +418,18 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     window.location.reload();
   }
 
+  /** 회사명이 비었으면 그 칸으로 데려간다 — 긴 화면 아래에서 [저장]을 누르면 어디를 고칠지 안 보였다. */
+  function companyNameMissing(): boolean {
+    if (values.companyName.trim()) return false;
+    toast.error("회사명을 입력해 주세요 — 넣고 다시 저장하면 바꾼 단가도 같이 저장됩니다");
+    const el = document.getElementById("setting-companyName");
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "center" });
+    return true;
+  }
+
   async function handleSave() {
-    if (!values.companyName.trim()) {
-      toast.error("회사명을 입력해 주세요.");
-      return;
-    }
+    if (companyNameMissing()) return;
     setSaving(true);
     try {
       await saveLive();
@@ -463,6 +464,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
   async function confirmPresetName() {
     const name = nameInput.trim();
     if (!name) { toast.error("이름을 입력해 주세요."); return; }
+    if (naming === "saveAs" && companyNameMissing()) return;
     setSaving(true);
     try {
       if (naming === "saveAs") await saveLive();
@@ -689,13 +691,15 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                 const strPlaceholder = key === "companyPhone" ? "010-1234-5678"
                   : key === "businessRegistrationNumber" ? "123-45-67890"
                   : key === "bankAccount" ? "신한 110-123-456789 (예금주)"
+                  : key === "companyName" ? "예: 한빛지붕"
                   : "";
 
                 if (isStr) {
                   return (
                     <div key={key} className="px-5 py-3">
-                      <Label className="text-sm text-muted-foreground mb-1.5 block">{label}</Label>
+                      <Label htmlFor={`setting-${key}`} className="text-sm text-muted-foreground mb-1.5 block">{label}</Label>
                       <Input
+                        id={`setting-${key}`}
                         type="text"
                         inputMode={key === "companyPhone" || key === "businessRegistrationNumber" ? "numeric" : "text"}
                         value={displayVal}
@@ -1528,16 +1532,20 @@ function ScrewRow({
     }
   }, [perBag, perPiece]);
 
-  function commitBagPrice(raw: string) {
-    setBagBuf(raw);
-    const bp = parseInt(raw) || 0;
-    onPerPieceChange(perBag > 0 ? Math.round(bp / perBag) : 0);
+  // 자기 입력은 syncRef 에 먼저 적어 둔다 — 안 그러면 1개당으로 반올림된 값이 치는 도중에 되돌아와
+  // 봉지 가격을 덮었다 (1,000개 봉지에 35000 을 치면 "3500" → 4원/개 → 4000 → 40000. 2026-12-24).
+  function commitBagPrice(bp: number) {
+    setBagBuf(String(bp));
+    const next = perBag > 0 ? Math.round(bp / perBag) : 0;
+    syncRef.current = { perBag, perPiece: next };
+    onPerPieceChange(next);
   }
   function commitCount(raw: string) {
     const n = parseInt(raw) || 0;
+    const next = n > 0 ? Math.round((parseInt(bagBuf) || 0) / n) : 0;
+    syncRef.current = { perBag: n, perPiece: next };
     onPerBagChange(n);
-    const bp = parseInt(bagBuf) || 0;
-    onPerPieceChange(n > 0 ? Math.round(bp / n) : 0);
+    onPerPieceChange(next);
   }
 
   // 소비량 미리보기 — 면적 기반이면 평당 갯수, 길이 기반이면 단위당 그대로.
@@ -1567,14 +1575,21 @@ function ScrewRow({
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">개/봉</span>
         </div>
         <div className="relative flex-1">
-          <Input
-            type="number" inputMode="numeric"
-            value={bagBuf}
-            onChange={(e) => commitBagPrice(e.target.value)}
+          <BufferedNumberInput
+            // 입력 중엔 친 값 그대로, 칸을 나가면 실제로 저장되는 값 (1개당 단가가 원 단위라 15,900 → 16,000).
+            value={perBag > 0 ? Math.round(perPiece * perBag) : parseInt(bagBuf) || 0}
+            integer grouping
+            min={0}
+            emptyValue={0}
+            onValueChange={(n) => commitBagPrice(n ?? 0)}
             className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
           />
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/봉</span>
         </div>
+      </div>
+      {/* 쓰는 양은 다음 줄 — 세 칸을 한 줄에 두면 폰 폭에서 봉지 가격 끝자리가 잘렸다 (30000 → 3000). */}
+      <div className="flex items-center gap-2 mt-2">
+        <span className="flex-1 text-xs text-muted-foreground">쓰는 양</span>
         <div className="relative flex-1">
           <Input
             type="number" inputMode="decimal" step={0.1}

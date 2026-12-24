@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { supabaseServer } from "./supabase-server";
 import { prisma } from "./prisma";
-import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS, PLACEHOLDER_COMPANY_NAME } from "./defaults";
+import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "./defaults";
 
 /**
  * Auth helpers — single source of truth for "who is the logged-in user, and
@@ -70,14 +70,14 @@ export async function getOrCreatePricingSettings(userId: string) {
   let settings = await prisma.pricingSettings.findUnique({ where: { userId } });
   if (settings) return settings;
 
-  // First-time user — create a default row. companyName seeded with an
-  // obvious placeholder (NOT the email — email isn't a sensible company name)
-  // so the "회사 정보 입력 필요" banner on the home page reliably picks it up.
+  // First-time user — create a default row. companyName 은 빈 칸 (NOT the email, NOT a
+  // placeholder sentence — 문장을 넣어 두면 그 뒤에 이어 친 이름이 고객 PDF 에 같이 찍혔다).
+  // 비어 있으면 홈 배너가 뜨고, 첫 견적을 만들 때 그 자리에서 묻는다 (CompanyInfoDialog).
   settings = await prisma.pricingSettings.create({
     data: {
       ...FACTORY_DEFAULTS,
       userId,
-      companyName: PLACEHOLDER_COMPANY_NAME,
+      companyName: "",
       companyPhone: null,
       companyAddress: null,
       noticeText: DEFAULT_NOTICE_TEXT,
