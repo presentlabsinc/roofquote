@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
 import { supabaseServer } from "./supabase-server";
 import { prisma } from "./prisma";
 import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "./defaults";
@@ -67,24 +68,30 @@ export async function getUser(): Promise<AuthUser | null> {
  * 단가·계수 값은 lib/defaults.ts FACTORY_DEFAULTS (설정 화면 '공장 기본값'과 같은 출처).
  */
 export async function getOrCreatePricingSettings(userId: string) {
-  let settings = await prisma.pricingSettings.findUnique({ where: { userId } });
-  if (settings) return settings;
+  const existing = await prisma.pricingSettings.findUnique({ where: { userId } });
+  if (existing) return existing;
 
   // First-time user — create a default row. companyName 은 빈 칸 (NOT the email, NOT a
   // placeholder sentence — 문장을 넣어 두면 그 뒤에 이어 친 이름이 고객 PDF 에 같이 찍혔다).
   // 비어 있으면 홈 배너가 뜨고, 첫 견적을 만들 때 그 자리에서 묻는다 (CompanyInfoDialog).
-  settings = await prisma.pricingSettings.create({
-    data: {
-      ...FACTORY_DEFAULTS,
-      userId,
-      companyName: "",
-      companyPhone: null,
-      companyAddress: null,
-      noticeText: DEFAULT_NOTICE_TEXT,
-      estimateNumberStart: 1,
-    },
-  });
-  return settings;
+  try {
+    return await prisma.pricingSettings.create({
+      data: {
+        ...FACTORY_DEFAULTS,
+        userId,
+        companyName: "",
+        companyPhone: null,
+        companyAddress: null,
+        noticeText: DEFAULT_NOTICE_TEXT,
+        estimateNumberStart: 1,
+      },
+    });
+  } catch (e) {
+    // 첫 접속에 요청이 겹치면 둘 다 '없음'을 보고 만들려다 늦은 쪽이 userId 중복(P2002)으로 실패해, 새 계정의
+    // 첫 화면이 오류로 끝났다. 먼저 만들어진 행을 그대로 쓴다 — 덮어쓰면 그새 저장한 값이 사라진다.
+    if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") throw e;
+    return prisma.pricingSettings.findUniqueOrThrow({ where: { userId } });
+  }
 }
 
 /**

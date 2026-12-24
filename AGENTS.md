@@ -102,7 +102,7 @@ Multi-tenant. Every page + API route requires a signed-in user; data is scoped b
   `router.refresh()` 를 호출하므로 stale 안 보임.
 
 ### Data ownership rules
-- `PricingSettings.userId` is `@unique` — exactly one settings row per user. Created lazily on first request via `getOrCreatePricingSettings()`.
+- `PricingSettings.userId` is `@unique` — exactly one settings row per user. Created lazily on first request via `getOrCreatePricingSettings()` (첫 접속에 요청이 겹치면 먼저 만들어진 행을 다시 읽는다 — P2002).
 - `Site.userId` is indexed; `Estimate` ownership flows through `Site` (no own column).
 - All queries use either `findFirst({ where: { id, userId } })` or `findFirst({ where: { id, site: { userId } } })`. Never plain `findUnique({ id })` — that leaks across users.
 - Mutations use `updateMany`/`deleteMany` with the ownership filter so the check is atomic with the write (avoids find-then-update race).
@@ -173,7 +173,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 프리셋 스냅샷 범위/헬퍼 | [lib/presets.ts](lib/presets.ts) — `PRESET_EXCLUDE`, `extractPresetSnapshot`, `applyPresetSnapshot` |
 | 프리셋 API | `app/api/presets/route.ts` (생성) + `app/api/presets/[id]/route.ts` (activate/overwrite/undo/rename/delete) |
 | 견적 폼 초안 자동 저장 | [lib/estimate-draft.ts](lib/estimate-draft.ts) (키·저장·만료·payload→초기값·자동 저장 규칙 `DraftAutosaver`, React 없음) · `app/sites/[id]/estimates/new/use-draft-autosave.ts` (디바운스·즉시 저장) · `EstimateFormWithDraft.tsx` (복원 배너) |
-| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) — `npm test` (vitest, 308케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
+| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) — `npm test` (vitest, 310케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
 | Estimate creation API | [app/api/sites/[id]/estimates/route.ts](app/api/sites/[id]/estimates/route.ts) (일반) · `estimates/quick/route.ts` (번개 견적) — 둘 다 `lib/estimate-create.ts` |
 | Estimate edit API (11 actions) | [app/api/estimates/[eid]/route.ts](app/api/estimates/[eid]/route.ts) — see "Estimate edit API" below |
 | PDF generation (inline / download) | [app/api/estimates/[eid]/pdf/route.ts](app/api/estimates/[eid]/pdf/route.ts) — `?download=1` for attachment, otherwise inline for iframe |
@@ -344,7 +344,7 @@ geometric auto-fill default the user can override**; small consumables
   설정 카드·override UI 에서 행 제거 (DB 컬럼은 구버전 호환으로 유지). override 그룹에
   `bendingPricePerMmPer3m`(절곡 단가) 추가 — 이제 이게 마감 부재들의 실질 단가 노브.
 - 테스트: `lib/__tests__/calculations.test.ts` (vitest, `npm test`) — 마감 방식 분기 + 이중 계산
-  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-24 기준 전체 308케이스).
+  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-24 기준 전체 310케이스).
 
 **✅ RESOLVED (2026-06-12 사용자 확인):** 절곡 단가(`bendingPricePerMmPer3m` 기본 36원)는
 **자재비 + 절곡 가공비 모두 포함.** 함의:
