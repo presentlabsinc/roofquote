@@ -9,6 +9,7 @@
  *   3. estimateColumns   — Estimate 입력 컬럼 (create/update 공용)
  *   4. snapshotColumns   — 발송본 고정용 스냅샷 (회사·고객·마진 분배 비율·발행일)
  */
+import { settingLabel } from "./settings-labels";
 import type { PricingSettings, Site } from "@prisma/client";
 import { buildLineItems, resolveEffectiveLossRate } from "./calculations";
 import type { CatalogSelection, GroupModesMap } from "./catalog";
@@ -170,7 +171,7 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
   const pricingOverrides: PricingOverrides = {};
   if (isObj(b.pricingOverrides)) {
     for (const [k, v] of Object.entries(b.pricingOverrides)) {
-      const n = num(v, `단가 조정(${k})`, { min: 0, max: 100_000_000 }, null);
+      const n = num(v, `단가 조정(${settingLabel(k)})`, { min: 0, max: 100_000_000 }, null);
       if (n !== null) (pricingOverrides as Record<string, number>)[k] = n;
     }
   }
@@ -194,7 +195,8 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
         category: String(s.category ?? "") as CatalogSelection["category"],
         key: String(s.key ?? "").slice(0, 100),
         label: String(s.label ?? "").slice(0, 100),
-        unit: String(s.unit ?? "").slice(0, 20),
+        // 옛 선택·초안에 저장된 영문 단위 — 다시 저장하면 화면과 같은 한국어로 (2026-12-24)
+        unit: s.unit === "box" ? "박스" : String(s.unit ?? "").slice(0, 20),
         quantity,
         unitPrice,
       });

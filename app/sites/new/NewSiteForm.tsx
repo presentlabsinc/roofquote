@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Camera, X, User, MapPin } from "lucide-react";
 import type { PhotoItem } from "@/lib/types";
+import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { uploadPhotosSequentially } from "@/lib/upload-photo";
 
 export function NewSiteForm() {
@@ -28,7 +29,7 @@ export function NewSiteForm() {
     // 폰에서 줄여서 한 장씩 업로드 (용량 한도 + 위치 정보 제거 + iOS 메모리 — lib/upload-photo).
     await uploadPhotosSequentially(files, ({ url, error }) => {
       if (url) setPhotos((prev) => [...prev, { url, memo: "" }]);
-      if (error) toast.error(error);
+      if (error) toastError(error, "사진을 올리지 못했습니다", { keepInput: true });
       setUploading((n) => n - 1);
     });
   }
@@ -46,21 +47,15 @@ export function NewSiteForm() {
     if (!siteAddress.trim()) { toast.error("현장 주소를 입력해 주세요"); return; }
     setSaving(true);
     try {
-      const res = await fetch("/api/sites", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerName, customerPhone: customerPhone || null, siteAddress, photos, generalMemo: generalMemo || null }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => null);
-        throw new Error(j?.error || "등록에 실패했습니다");
-      }
+      const res = await apiFetch("/api/sites", jsonInit("POST", {
+        customerName, customerPhone: customerPhone || null, siteAddress, photos, generalMemo: generalMemo || null,
+      }), "등록에 실패했습니다");
       const site = await res.json();
       toast.success("등록되었습니다");
       // 성공 시 saving 유지 — 화면 전환 전 재클릭으로 현장이 중복 생성되지 않게.
       router.push(`/sites/${site.id}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "등록에 실패했습니다");
+      toastError(e, "등록에 실패했습니다", { keepInput: true });
       setSaving(false);
     }
   }

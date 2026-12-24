@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Copy, FileText, Share2 } from "lucide-react";
+import { apiFetch, toastError } from "@/lib/api-client";
 import { isKakaoInApp, openInExternalBrowser } from "@/lib/kakao-inapp";
 import { settlePriceToasts } from "@/lib/price-toast";
 import { recordSentPdf, sentRecordNotice } from "@/lib/sent-pdf-client";
@@ -47,8 +48,7 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
   const pdfUrl = `/api/estimates/${estimateId}/pdf?download=1&detail=${detailLevel}`;
 
   async function fetchPdf(): Promise<File> {
-    const res = await fetch(pdfUrl, { cache: "no-store" });
-    if (!res.ok) throw new Error("PDF 생성에 실패했습니다");
+    const res = await apiFetch(pdfUrl, { cache: "no-store" }, "PDF 생성에 실패했습니다");
     const blob = await res.blob();
     return new File([blob], filename, { type: "application/pdf" });
   }
@@ -120,7 +120,7 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
       downloadFile(await getPdf());
       toast.success("PDF 저장을 시작했어요");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "PDF 저장에 실패했습니다");
+      toastError(e, "PDF 저장에 실패했습니다");
     } finally {
       setLoading(null);
     }
@@ -191,7 +191,7 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
         );
         return;
       }
-      toast.error(e instanceof Error && e.message ? e.message : "공유에 실패했습니다");
+      toastError(e, "공유에 실패했습니다");
     } finally {
       setLoading(null);
     }

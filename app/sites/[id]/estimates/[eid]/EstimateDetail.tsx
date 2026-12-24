@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, Edit2, Check, Eye, Pencil, Undo2, Trash2, FileText, Edit3, Plus, X, ExternalLink } from "lucide-react";
 import type { Estimate, EstimateLineItem, Site } from "@prisma/client";
 import { distributeMarginForDisplay, type MarginDistributionRatios } from "@/lib/calculations";
+import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { setClientView, useClientView } from "@/lib/client-view";
 import { settlePriceToasts } from "@/lib/price-toast";
 import type { SentPdfEntry } from "@/lib/sent-pdf-path";
@@ -76,15 +77,7 @@ export function EstimateDetail({
     setBusy(true);
     try {
       await settlePriceToasts(); // 저장 안내의 단추로 바꾸던 가격이 있으면 끝난 뒤에
-      const res = await fetch(`/api/estimates/${est.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => null);
-        throw new Error(j?.error || "수정에 실패했습니다");
-      }
+      const res = await apiFetch(`/api/estimates/${est.id}`, jsonInit("PATCH", body), "수정에 실패했습니다");
       const updated = await res.json();
       setEst(updated);
       // 라우터 캐시 갱신 — 뒤로가기·미리보기(카톡 요약문)가 수정 전 금액을 보여주던 문제.
@@ -121,7 +114,7 @@ export function EstimateDetail({
       toast.success("금액이 수정되었습니다");
       setEditingLineId(null);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "수정에 실패했습니다");
+      toastError(e, "수정에 실패했습니다", { keepInput: true });
     }
   }
 
@@ -130,7 +123,7 @@ export function EstimateDetail({
       await patch({ lineItemId: lineId, action: "undo" });
       toast.success("원래 값으로 되돌렸습니다");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "실패했습니다");
+      toastError(e, "되돌리기에 실패했습니다");
     }
   }
 
@@ -139,7 +132,7 @@ export function EstimateDetail({
       await patch({ lineItemId: lineId, action: "delete" });
       toast.success("항목이 삭제되었습니다");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "삭제에 실패했습니다");
+      toastError(e, "삭제에 실패했습니다");
     }
     setPendingDelete(null);
   }
@@ -173,14 +166,14 @@ export function EstimateDetail({
       toast.success("업데이트되었습니다");
       setEditingMargin(null);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "수정에 실패했습니다");
+      toastError(e, "수정에 실패했습니다", { keepInput: true });
     }
   }
 
   async function setVat(included: boolean) {
     if (included === est.vatIncluded) return;
     try { await patch({ vatIncluded: included }); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "수정에 실패했습니다"); }
+    catch (e) { toastError(e, "수정에 실패했습니다"); }
   }
 
   async function addLineItem(item: { name: string; quantity: number; unit: string; unitPrice: number; category: string }) {
@@ -189,7 +182,7 @@ export function EstimateDetail({
       toast.success("항목을 추가했습니다");
       setAdding(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "추가에 실패했습니다");
+      toastError(e, "추가에 실패했습니다", { keepInput: true });
     }
   }
 
@@ -550,11 +543,11 @@ export function EstimateDetail({
         validityDays={est.validityDays}
         onSavePayment={async (v) => {
           try { await patch({ paymentTerms: v }); toast.success("결제 조건이 수정되었습니다"); }
-          catch { toast.error("수정에 실패했습니다"); }
+          catch (e) { toastError(e, "수정에 실패했습니다"); }
         }}
         onSaveValidity={async (v) => {
           try { await patch({ validityDays: v }); toast.success("유효기간이 수정되었습니다"); }
-          catch { toast.error("수정에 실패했습니다"); }
+          catch (e) { toastError(e, "수정에 실패했습니다"); }
         }}
       />
 
@@ -800,12 +793,11 @@ function DeleteEstimateButton({ estimateId, siteId }: { estimateId: string; site
   async function doDelete() {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/estimates/${estimateId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
+      await apiFetch(`/api/estimates/${estimateId}`, { method: "DELETE" }, "삭제에 실패했습니다");
       toast.success("견적이 삭제되었습니다");
       router.push(`/sites/${siteId}`);
-    } catch {
-      toast.error("삭제에 실패했습니다");
+    } catch (e) {
+      toastError(e, "삭제에 실패했습니다");
       setDeleting(false);
       setConfirming(false);
     }

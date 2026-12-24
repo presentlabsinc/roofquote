@@ -259,8 +259,8 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
   { key: "plateNail75",        category: "fastener", label: "판못 75mm",            unit: "봉(2kg)", price: 8800,  sortOrder: 50 },
   { key: "plateNailBlack55",   category: "fastener", label: "판못 (검) 55mm",       unit: "kg",      price: 4400,  sortOrder: 60 },
   { key: "plateNailBlack75",   category: "fastener", label: "판못 (검) 75mm",       unit: "kg",      price: 4400,  sortOrder: 70 },
-  { key: "shotNail",           category: "fastener", label: "타정기못",             unit: "box",     price: 30800, sortOrder: 80 },
-  { key: "rollNail",           category: "fastener", label: "타정롤못",             unit: "box",     price: 55000, sortOrder: 90 },
+  { key: "shotNail",           category: "fastener", label: "타정기못",             unit: "박스",    price: 30800, sortOrder: 80 },
+  { key: "rollNail",           category: "fastener", label: "타정롤못",             unit: "박스",    price: 55000, sortOrder: 90 },
   { key: "packingNail",        category: "fastener", label: "빠킹못 (55/75mm)",     unit: "kg",      price: 8800,  sortOrder: 100 },
   { key: "doubleSidedScrew",   category: "fastener", label: "양날피스 (매그니/차콜)", unit: "개",    price: 17600, sortOrder: 110 },
 

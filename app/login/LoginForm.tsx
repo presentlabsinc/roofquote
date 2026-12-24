@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ExternalLink, Mail, Loader2 } from "lucide-react";
+import { koreanOr } from "@/lib/messages";
 import { supabaseBrowser } from "@/lib/supabase";
 import { isKakaoInApp, openInExternalBrowser } from "@/lib/kakao-inapp";
 import { LOGIN_ERROR_TEXT, loginErrorCode } from "@/lib/login-error";
@@ -22,14 +23,17 @@ const noopSubscribe = () => () => {};
  * Signup is intentionally disabled — admin creates accounts in Supabase
  * dashboard during beta. Toggling that requires only enabling signUp() here.
  */
-/** Supabase 영문 오류 → 현장에서 이해할 한국어 (모르는 건 원문 유지). */
+/** Supabase 영문 오류 → 현장에서 이해할 한국어. 모르는 건 원문을 콘솔에만 남긴다. */
 function loginErrorMessage(raw: string): string {
   const m = raw.toLowerCase();
   if (m.includes("invalid login credentials")) return "이메일 또는 비밀번호가 맞지 않습니다";
   if (m.includes("email not confirmed")) return "이메일 인증이 아직 안 된 계정입니다";
   if (m.includes("signups not allowed") || m.includes("signup")) return "아직 등록되지 않은 계정입니다 — 이 앱을 소개한 분에게 등록을 요청해 주세요";
-  if (m.includes("network") || m.includes("fetch")) return "네트워크 연결을 확인해 주세요";
-  return raw;
+  if (m.includes("banned")) return "사용이 중지된 계정입니다 — 이 앱을 소개한 분에게 문의해 주세요";
+  if (m.includes("rate limit") || m.includes("too many")) return "시도가 너무 많았습니다 — 잠시 뒤 다시 시도해 주세요";
+  if (m.includes("network") || m.includes("fetch") || m.includes("load failed")) return "네트워크 연결을 확인해 주세요";
+  console.error("[login]", raw);
+  return koreanOr(raw, "잠시 뒤 다시 시도해 주세요");
 }
 
 export function LoginForm() {
@@ -84,6 +88,7 @@ export function LoginForm() {
     // 페이지를 새로 불러온다 (router.push 아님) — 앱 안에서 이동하다 로그인으로 튕겼으면 라우터가 그 주소를
     // '로그인 화면'으로 5분간 기억해서, push 하면 원래 화면 대신 홈으로 갔다. 단추는 화면이 바뀔 때까지 잠가 둔다.
     window.location.replace(next); // 뒤로 가기에 로그인 화면이 남지 않게
+    if (next.startsWith("/api/")) setBusy(null); // PDF 가 내려받기로 열리면 이 화면이 그대로 남는다
   }
 
   return (
@@ -154,7 +159,7 @@ export function LoginForm() {
         <div className="flex-1 h-px bg-border" />
       </div>
 
-      <form onSubmit={handleEmail} className="space-y-2">
+      <form onSubmit={handleEmail} noValidate className="space-y-2">
         <input
           type="email"
           inputMode="email"

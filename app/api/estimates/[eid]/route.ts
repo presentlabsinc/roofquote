@@ -6,6 +6,7 @@ import {
   InputError, assertMoneyFitsDb, computeEstimate, estimateColumns, parseEstimateBody, parseMarginRate, snapshotColumns,
 } from "@/lib/estimate-input";
 import { COMPANY_NAME_REQUIRED, isCompanyNameFilled } from "@/lib/company";
+import { ESTIMATE_NOT_FOUND, LINE_NOT_FOUND } from "@/lib/messages";
 import { keepPrice } from "@/lib/price-basis";
 import { removeForEstimates } from "@/lib/sent-pdf";
 import type { Estimate } from "@prisma/client";
@@ -62,7 +63,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     where: { id: eid, site: { userId: user.id } },
     include: { lineItems: true, site: true },
   });
-  if (!estimate) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!estimate) return NextResponse.json({ error: ESTIMATE_NOT_FOUND }, { status: 404 });
 
   try {
     // ─── Line item actions ─────────────────────────────────────────────
@@ -70,7 +71,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     // 소유권 확인하고 본문의 lineItemId 는 확인하지 않아 다른 사용자의 라인을 고칠 수 있었다).
     const lineId = typeof body.lineItemId === "string" ? body.lineItemId : null;
     const line = lineId ? estimate.lineItems.find((l) => l.id === lineId) : undefined;
-    if (lineId && !line) return NextResponse.json({ error: "Line not found" }, { status: 404 });
+    if (lineId && !line) return NextResponse.json({ error: LINE_NOT_FOUND }, { status: 404 });
 
     // 1. Update line item total (manual edit)
     if (line && body.total !== undefined) {
@@ -268,7 +269,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     }
     if (body.pdfSentAt !== undefined) {
       const t = body.pdfSentAt === null ? null : new Date(String(body.pdfSentAt));
-      if (t !== null && Number.isNaN(t.getTime())) return bad("pdfSentAt 값이 올바르지 않습니다");
+      if (t !== null && Number.isNaN(t.getTime())) return bad("발송 시각 값이 올바르지 않습니다");
       updateData.pdfSentAt = t;
     }
     if (Object.keys(updateData).length > 0) {
@@ -280,7 +281,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
       return NextResponse.json(updated);
     }
 
-    return bad("Nothing to update");
+    return bad("바꿀 내용이 없습니다");
   } catch (e) {
     if (e instanceof InputError) return bad(e.message);
     throw e;
@@ -295,7 +296,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ eid: st
   const result = await prisma.estimate.deleteMany({
     where: { id: eid, site: { userId: user.id } },
   });
-  if (result.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (result.count === 0) return NextResponse.json({ error: ESTIMATE_NOT_FOUND }, { status: 404 });
   // 보관한 발송 PDF 도 정리 (best-effort — 실패해도 삭제 응답은 성공).
   await removeForEstimates(user.id, [eid]);
   return NextResponse.json({ ok: true });

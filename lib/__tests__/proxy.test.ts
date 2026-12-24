@@ -51,6 +51,31 @@ describe("proxy — 로그인이 풀린 채 연 화면으로 돌아오기", () =
     expect(loginErrorCode(to.searchParams)).toBe("not_registered");
   });
 
+  it("이미 로그인돼 있으면 가려던 화면으로 — 외부 주소는 홈", async () => {
+    auth.sub = "user-1";
+    const goes = async (path: string) => (await visit(path)).headers.get("location");
+    expect(await goes("/login?next=%2Fsites%2Fs1%2Festimates%2Fnew%3Fedit%3De1")).toBe(`${ORIGIN}/sites/s1/estimates/new?edit=e1`);
+    expect(await goes("/login")).toBe(`${ORIGIN}/`);
+    expect(await goes("/login?next=https://evil.example")).toBe(`${ORIGIN}/`);
+    expect(await goes("/login?next=//evil.example")).toBe(`${ORIGIN}/`);
+  });
+
+  it("PDF 를 새 탭·미리보기 틀에서 열면 JSON 코드가 아니라 [로그인] 이 있는 화면", async () => {
+    const open = async (headers: Record<string, string>) => proxy(new NextRequest(`${ORIGIN}/api/estimates/e1/pdf?detail=simple`, { headers }));
+    const tab = await open({ accept: "text/html,*/*", "sec-fetch-dest": "document" });
+    expect([tab.status, tab.headers.get("content-type")]).toEqual([401, "text/html; charset=utf-8"]);
+    const html = await tab.text();
+    expect(html).toContain("로그인이 만료되었습니다");
+    expect(html).toContain('href="/login?next=%2Fapi%2Festimates%2Fe1%2Fpdf%3Fdetail%3Dsimple" target="_top"');
+    const frame = (referer: string) => open({ accept: "text/html", "sec-fetch-dest": "iframe", referer }).then((r) => r.text());
+    expect(await frame(`${ORIGIN}/sites/s1/estimates/e1/preview?detail=simple`)).toContain("next=%2Fsites%2Fs1%2Festimates%2Fe1%2Fpreview%3Fdetail%3Dsimple");
+    expect(await frame("https://evil.example/x")).toContain('next=%2F"');
+    const download = await proxy(new NextRequest(`${ORIGIN}/api/estimates/e1/pdf?download=1`, { headers: { accept: "text/html", "sec-fetch-dest": "document", referer: `${ORIGIN}/sites/s1/estimates/e1/preview` } }));
+    expect(await download.text()).toContain("next=%2Fsites%2Fs1%2Festimates%2Fe1%2Fpreview");
+    const viaFetch = await open({ accept: "*/*" });
+    expect(await viaFetch.json()).toEqual({ error: "로그인이 만료되었습니다 — 다시 로그인해 주세요" });
+  });
+
   it("API 는 401, 로그인돼 있으면 그대로 통과", async () => {
     expect((await visit("/api/settings?x=1")).status).toBe(401);
     auth.sub = "user-1";

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { apiFetch, toastError } from "@/lib/api-client";
 
 /**
  * 현장 삭제 — 견적·사진까지 함께 지운다 (2026-09-28 추가).
@@ -18,13 +19,12 @@ export function DeleteSiteButton({ siteId, estimateCount, sentCount }: { siteId:
   async function doDelete() {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/sites/${siteId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error();
+      await apiFetch(`/api/sites/${siteId}`, { method: "DELETE" }, "삭제에 실패했습니다");
       toast.success("현장을 삭제했습니다");
       router.push("/");
       router.refresh();
-    } catch {
-      toast.error("삭제에 실패했습니다");
+    } catch (e) {
+      toastError(e, "삭제에 실패했습니다");
       setDeleting(false);
       setConfirming(false);
     }

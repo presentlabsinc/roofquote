@@ -1,3 +1,6 @@
+import { ApiError, apiFetch } from "./api-client";
+import { koreanOr } from "./messages";
+
 /**
  * 사진·직인 업로드 (클라이언트 전용) — 올리기 전에 폰에서 줄인다 (2026-09-28).
  *
@@ -61,13 +64,14 @@ async function reencode(file: File, maxEdge: number, type: "image/jpeg" | "image
 async function postUpload(body: Blob, name: string, label: string): Promise<string> {
   const fd = new FormData();
   fd.append("file", body, name);
-  const res = await fetch("/api/upload", { method: "POST", body: fd });
-  if (!res.ok) {
-    const j = await res.json().catch(() => null);
-    throw new Error(`${label}: ${j?.error ?? "업로드 실패"}`);
+  try {
+    const res = await apiFetch("/api/upload", { method: "POST", body: fd }, "업로드에 실패했습니다");
+    return ((await res.json()) as { url: string }).url;
+  } catch (e) {
+    // 로그인 만료·연결 끊김은 파일 탓이 아니다 — 파일 이름을 붙이지 않는다.
+    if (e instanceof ApiError && (e.status === 401 || e.status === 0)) throw e;
+    throw new Error(`${label}: ${koreanOr(e instanceof Error ? e.message : null, "업로드에 실패했습니다")}`);
   }
-  const { url } = await res.json();
-  return url as string;
 }
 
 /** 현장 사진 1장 — 줄여서(JPEG, 긴 변 2000px) 업로드하고 공개 URL 을 돌려준다. */
@@ -78,25 +82,18 @@ export async function uploadPhoto(file: File): Promise<string> {
   throw new Error(`${file.name}: 이 형식은 폰에서 줄일 수 없어요 (4MB 이하 사진만 가능)`);
 }
 
-/** 여러 장을 한 장씩 순서대로 업로드. 성공한 URL 과 실패 메시지를 돌려준다. */
+/** 여러 장을 한 장씩 순서대로 업로드. 한 장이 끝날 때마다 URL 이나 오류를 알린다 (오류는 toastError 로). */
 export async function uploadPhotosSequentially(
   files: File[],
-  onEach?: (result: { url?: string; error?: string }) => void,
-): Promise<{ urls: string[]; errors: string[] }> {
-  const urls: string[] = [];
-  const errors: string[] = [];
+  onEach: (result: { url?: string; error?: unknown }) => void,
+): Promise<void> {
   for (const f of files) {
     try {
-      const url = await uploadPhoto(f);
-      urls.push(url);
-      onEach?.({ url });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : `${f.name} 업로드 실패`;
-      errors.push(msg);
-      onEach?.({ error: msg });
+      onEach({ url: await uploadPhoto(f) });
+    } catch (error) {
+      onEach({ error });
     }
   }
-  return { urls, errors };
 }
 
 /**

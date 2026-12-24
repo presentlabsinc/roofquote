@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { apiError } from "@/lib/error-page";
+import { SESSION_EXPIRED } from "@/lib/messages";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 /**
  * Proxy (구 middleware — Next 16 에서 이름 변경) — 정적 자산을 뺀 모든 요청에서 실행.
@@ -51,9 +54,10 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/api/cron/");
 
   if (!signedIn && !isPublic) {
-    // API 는 로그인 HTML 로 보내지 않는다 — fetch 가 JSON 파싱에 실패해 영문 오류가 뜨던 문제.
+    // API 는 로그인 화면으로 돌려보내지 않는다 — fetch 가 JSON 파싱에 실패해 영문 오류가 뜨던 문제.
+    // 주소로 바로 연 PDF(새 탭·미리보기 틀)에는 [로그인] 이 있는 안내 화면을 준다.
     if (pathname.startsWith("/api/")) {
-      return withCookies(res, NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+      return withCookies(res, apiError(req, SESSION_EXPIRED, 401, { login: true }));
     }
     const url = req.nextUrl.clone();
     url.pathname = "/login";
@@ -66,12 +70,10 @@ export async function proxy(req: NextRequest) {
     return withCookies(res, NextResponse.redirect(url));
   }
 
-  // Already signed in and visiting /login → send to home.
+  // 이미 로그인돼 있으면 가려던 곳으로 (없으면 홈) — 다른 창에서 로그인하고 돌아와 [로그인] 을 눌러도 보던 화면으로.
   if (signedIn && pathname === "/login") {
-    const url = req.nextUrl.clone();
-    url.pathname = "/";
-    url.searchParams.delete("next");
-    return withCookies(res, NextResponse.redirect(url));
+    const next = safeNextPath(req.nextUrl.searchParams.get("next"));
+    return withCookies(res, NextResponse.redirect(new URL(next, req.nextUrl.origin)));
   }
 
   return res;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUserAndSettings } from "@/lib/auth";
+import { PRESET_NOT_FOUND } from "@/lib/messages";
 import { extractPresetSnapshot, applyPresetSnapshot } from "@/lib/presets";
 import { sanitizeSettingsData } from "@/lib/settings-input";
 
@@ -26,7 +27,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const preset = await prisma.pricingPreset.findFirst({ where: { id, userId: user.id } });
-  if (!preset) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!preset) return NextResponse.json({ error: PRESET_NOT_FOUND }, { status: 404 });
 
   if (body.action === "activate") {
     // 프리셋 → 현재 설정. 스냅샷에 없는 필드는 공장 기본값으로 채우고(applyPresetSnapshot),
@@ -84,7 +85,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ id: updated.id, name: updated.name });
   }
 
-  return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  return NextResponse.json({ error: "알 수 없는 요청입니다" }, { status: 400 });
 }
 
 /** DELETE /api/presets/[id] — 프리셋 삭제. 활성이었으면 activePresetId 해제. */
@@ -93,7 +94,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
 
   const deleted = await prisma.pricingPreset.deleteMany({ where: { id, userId: user.id } });
-  if (deleted.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (deleted.count === 0) return NextResponse.json({ error: PRESET_NOT_FOUND }, { status: 404 });
 
   if (settings.activePresetId === id) {
     await prisma.pricingSettings.update({

@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { settingLabel } from "./settings-labels";
 
 /**
  * PricingSettings 쓰기 검증 (서버 전용) — 설정 저장·프리셋 적용 공용 (2026-09-28).
@@ -40,7 +41,7 @@ function settingsFields(): Map<string, FieldMeta> {
 
 function cleanNumericMap(name: string, v: unknown): Record<string, number> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) {
-    throw new SettingsInputError(`${name} 형식이 올바르지 않습니다`);
+    throw new SettingsInputError(`${settingLabel(name)} 형식이 올바르지 않습니다`);
   }
   const out: Record<string, number> = {};
   for (const [k, raw] of Object.entries(v as Record<string, unknown>).slice(0, 500)) {
@@ -102,19 +103,19 @@ function coerce(key: string, meta: FieldMeta, value: unknown): unknown {
   if (value === null || value === undefined || value === "") {
     if (!meta.isRequired) return null;
     if (meta.type === "String") return "";
-    throw new SettingsInputError(`${key} 값을 입력해 주세요`);
+    throw new SettingsInputError(`${settingLabel(key)} 값을 입력해 주세요`);
   }
   switch (meta.type) {
     case "Int":
     case "Float": {
       const n = typeof value === "number" ? value : Number(value);
-      if (!Number.isFinite(n)) throw new SettingsInputError(`${key} 값이 숫자가 아닙니다`);
+      if (!Number.isFinite(n)) throw new SettingsInputError(`${settingLabel(key)} 값이 숫자가 아닙니다`);
       if (key === "defaultMarginRate") {
         if (n < -1 || n > 0.99) throw new SettingsInputError("기본 마진율은 99% 이하여야 합니다");
       } else if (n < 0 || n > MAX_NUMBER) {
-        throw new SettingsInputError(`${key} 값이 범위를 벗어났습니다`);
+        throw new SettingsInputError(`${settingLabel(key)} 값이 범위를 벗어났습니다`);
       }
-      if (meta.type === "Int" && Math.abs(n) > 2_147_483_647) throw new SettingsInputError(`${key} 값이 너무 큽니다`);
+      if (meta.type === "Int" && Math.abs(n) > 2_147_483_647) throw new SettingsInputError(`${settingLabel(key)} 값이 너무 큽니다`);
       if (key === "estimateNumberStart" && n < 1) throw new SettingsInputError("견적 번호 시작값은 1 이상이어야 합니다");
       if (key === "defaultWorkerCount" && n < 1) throw new SettingsInputError("기본 작업 인원은 1명 이상이어야 합니다");
       if (key === "workDaysAreaDivisor" && n < 1) throw new SettingsInputError("작업일수 기준은 1 이상이어야 합니다");
@@ -122,11 +123,11 @@ function coerce(key: string, meta: FieldMeta, value: unknown): unknown {
       return meta.type === "Int" ? Math.round(n) : n;
     }
     case "Boolean":
-      if (typeof value !== "boolean") throw new SettingsInputError(`${key} 값이 올바르지 않습니다`);
+      if (typeof value !== "boolean") throw new SettingsInputError(`${settingLabel(key)} 값이 올바르지 않습니다`);
       return value;
     case "String": {
-      if (typeof value !== "string") throw new SettingsInputError(`${key} 값이 올바르지 않습니다`);
-      if (value.length > 5000) throw new SettingsInputError(`${key} 값이 너무 깁니다`);
+      if (typeof value !== "string") throw new SettingsInputError(`${settingLabel(key)} 값이 올바르지 않습니다`);
+      if (value.length > 5000) throw new SettingsInputError(`${settingLabel(key)} 값이 너무 깁니다`);
       if (key === "lossRateMode" && value !== "auto" && value !== "manual") throw new SettingsInputError("로스율 모드 값이 올바르지 않습니다");
       if (key === "substructureMode" && value !== "wood" && value !== "steel") throw new SettingsInputError("기본 하지 값이 올바르지 않습니다");
       return value;
@@ -134,9 +135,9 @@ function coerce(key: string, meta: FieldMeta, value: unknown): unknown {
     case "Json":
       if (NUMERIC_MAPS.has(key)) return cleanNumericMap(key, value);
       if (key === "catalogDefaults") return cleanCatalogDefaults(value);
-      if (JSON.stringify(value).length > 200_000) throw new SettingsInputError(`${key} 값이 너무 큽니다`);
+      if (JSON.stringify(value).length > 200_000) throw new SettingsInputError(`${settingLabel(key)} 값이 너무 큽니다`);
       return value;
     default:
-      throw new SettingsInputError(`${key} 는 설정에서 바꿀 수 없습니다`);
+      throw new SettingsInputError(`${settingLabel(key)} 는 설정에서 바꿀 수 없습니다`);
   }
 }

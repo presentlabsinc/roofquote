@@ -15,6 +15,7 @@ import { CATALOG_CATEGORIES, DEFAULT_CATALOG, defaultGroupModes, groupCatalog } 
 import { cleanCompanyName, formatPhone, isCompanyNameFilled } from "@/lib/company";
 import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "@/lib/defaults";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
+import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { uploadSeal } from "@/lib/upload-photo";
 
 // 강판 자재별 단가 카드에 표시할 자재 + 해당 m당 단가 키 매핑.
@@ -151,7 +152,7 @@ const FIELDS: { section: string; emoji: string; tier: Tier; items: FieldDef[] }[
       // 지붕 둘레 역산용: 시공면적 ÷ 이 비율 = 건물면적 (경사+처마 몫).
       { key: "constructionToBuildingRatio", label: "시공면적 ÷ 건물면적 비", unit: "", step: 0.1 },
       // 견적 번호 시작값 — 새 견적 번호 = max(시작값, 올해 가장 큰 번호 + 1). 삭제해도 번호 재사용 안 함.
-      { key: "estimateNumberStart", label: "견적 번호 시작값 (YYYY-XXX)", unit: "" },
+      { key: "estimateNumberStart", label: "견적 번호 시작값 (연도-번호)", unit: "" },
     ],
   },
   // ─── tier 3: 단가표 ───
@@ -394,23 +395,16 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
       // 해제한다 — 안 그러면 다음 [저장]이 예전 활성 프리셋을 공장값으로 조용히 덮어썼다.
       ...(activeId === null ? { activePresetId: null } : {}),
     };
-    const res = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    if (!res.ok) {
-      const j = await res.json().catch(() => null);
-      throw new Error(j?.error || "저장에 실패했습니다");
-    }
+    await apiFetch("/api/settings", jsonInit("POST", payload), "저장에 실패했습니다");
     setSavedSerialized(currentSerialized);
   }
 
   /** 직전 덮어쓰기 되돌리기 — 프리셋과 현재 설정 모두 이전 값으로, 새로고침으로 폼 재초기화. */
   async function undoOverwrite(presetId: string, name: string | null) {
-    const res = await fetch(`/api/presets/${presetId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "undo" }),
-    });
-    if (!res.ok) {
-      const j = await res.json().catch(() => null);
-      toast.error(j?.error || "되돌리기에 실패했습니다");
+    try {
+      await apiFetch(`/api/presets/${presetId}`, jsonInit("PATCH", { action: "undo" }), "되돌리기에 실패했습니다");
+    } catch (e) {
+      toastError(e, "되돌리기에 실패했습니다", { keepInput: true });
       return;
     }
     toast.success(name ? `'${name}' 저장 전 값으로 되돌렸습니다` : "저장 전 값으로 되돌렸습니다");
@@ -435,11 +429,9 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
       await saveLive();
       if (activeId) {
         // 활성 프리셋 덮어쓰기 (현재 단가표 갱신). 실수로 눌렀을 때를 위해 '되돌리기' 제공.
-        const res = await fetch(`/api/presets/${activeId}`, {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "overwrite" }),
-        });
-        if (!res.ok) throw new Error(`설정은 저장됐지만 '${activeName ?? "프리셋"}' 갱신에 실패했습니다`);
+        const failed = `설정은 저장됐지만 '${activeName ?? "프리셋"}' 갱신에 실패했습니다`;
+        await apiFetch(`/api/presets/${activeId}`, jsonInit("PATCH", { action: "overwrite" }), failed)
+          .catch((e) => { throw e instanceof ApiError && e.status === 401 ? e : new Error(failed); });
         const presetId = activeId;
         const name = activeName;
         toast.success(name ? `저장됨 · '${name}' 갱신` : "저장되었습니다", {
@@ -454,7 +446,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
         setNameInput("");
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "저장에 실패했습니다");
+      toastError(e, "저장에 실패했습니다", { keepInput: true });
     } finally {
       setSaving(false);
     }
@@ -468,14 +460,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     setSaving(true);
     try {
       if (naming === "saveAs") await saveLive();
-      const res = await fetch("/api/presets", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => null);
-        throw new Error(j?.error || "프리셋 저장에 실패했습니다");
-      }
+      const res = await apiFetch("/api/presets", jsonInit("POST", { name }), "프리셋 저장에 실패했습니다");
       const preset = await res.json();
       setPresetList((l) => [...l, { id: preset.id, name: preset.name }]);
       setActiveId(preset.id);
@@ -483,7 +468,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
       toast.success(`'${name}' 프리셋으로 저장되었습니다`);
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "프리셋 저장에 실패했습니다");
+      toastError(e, "프리셋 저장에 실패했습니다", { keepInput: true });
     } finally {
       setSaving(false);
     }
@@ -496,24 +481,24 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
         !confirm("지금 단가는 이름 없이 저장돼 있어 불러오면 덮어써집니다. 보관하려면 먼저 '다른 이름으로' 저장하세요. 계속할까요?")) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/presets/${id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "activate" }),
-      });
-      if (!res.ok) throw new Error();
+      await apiFetch(`/api/presets/${id}`, jsonInit("PATCH", { action: "activate" }), "불러오기에 실패했습니다");
       // 새 값으로 폼을 다시 초기화하려면 전체 새로고침이 가장 확실 (useState 초기화는 mount 시 1회).
       leavingRef.current = true; // 새로고침 직전 이탈 경고 방지
       window.location.reload();
-    } catch {
-      toast.error("불러오기에 실패했습니다");
+    } catch (e) {
+      toastError(e, "불러오기에 실패했습니다", { keepInput: true });
       setSaving(false);
     }
   }
 
   async function deletePreset(id: string, name: string) {
     if (!confirm(`'${name}' 프리셋을 삭제할까요?`)) return;
-    const res = await fetch(`/api/presets/${id}`, { method: "DELETE" });
-    if (!res.ok) { toast.error("삭제에 실패했습니다"); return; }
+    try {
+      await apiFetch(`/api/presets/${id}`, { method: "DELETE" }, "삭제에 실패했습니다");
+    } catch (e) {
+      toastError(e, "삭제에 실패했습니다", { keepInput: true });
+      return;
+    }
     setPresetList((l) => l.filter((x) => x.id !== id));
     if (activeId === id) setActiveId(null);
     toast.success(`'${name}' 프리셋을 삭제했습니다`);
@@ -1751,7 +1736,7 @@ function SealAndNoticeCard({
       onSealChange(await uploadSeal(file));
       toast.success("직인 이미지가 업로드되었습니다. 저장해야 견적서에 반영됩니다");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "업로드에 실패했습니다");
+      toastError(err, "업로드에 실패했습니다", { keepInput: true });
     } finally {
       setUploading(false);
     }

@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { formatPhone } from "@/lib/company";
 
 /**
@@ -36,19 +37,11 @@ export function CompanyInfoDialog({ open, onOpenChange, defaultName, defaultPhon
     if (!name.trim()) { toast.error("회사명을 입력해 주세요"); return; }
     setSaving(true);
     try {
-      const res = await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // 이 두 칸만 저장 — 단가·프리셋은 건드리지 않는다. 연락처를 비우면 보내지 않는다 (있던 값 유지).
-        body: JSON.stringify({ companyName: name.trim(), ...(phone.trim() ? { companyPhone: phone.trim() } : {}) }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => null);
-        toast.error(typeof j?.error === "string" && res.status !== 401 ? j.error : "회사명을 저장하지 못했습니다");
-        return;
-      }
-    } catch {
-      toast.error("서버에 연결하지 못했습니다 — 연결을 확인하고 다시 시도해 주세요");
+      // 이 두 칸만 저장 — 단가·프리셋은 건드리지 않는다. 연락처를 비우면 보내지 않는다 (있던 값 유지).
+      const body = { companyName: name.trim(), ...(phone.trim() ? { companyPhone: phone.trim() } : {}) };
+      await apiFetch("/api/settings", jsonInit("POST", body), "회사명을 저장하지 못했습니다");
+    } catch (e) {
+      toastError(e, "회사명을 저장하지 못했습니다", { keepInput: true });
       return;
     } finally {
       setSaving(false);

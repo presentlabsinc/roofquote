@@ -75,6 +75,7 @@ import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
 import { CatalogPicker } from "@/components/CatalogPicker";
 import { CompanyInfoDialog } from "@/components/CompanyInfoDialog";
 import { cleanCompanyName, COMPANY_NAME_REQUIRED_CODE } from "@/lib/company";
+import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { isClientViewOn } from "@/lib/client-view";
 import { describeKeptPrice, priceBasisBody } from "@/lib/price-basis";
 import { PRICE_TOAST, trackPriceChange } from "@/lib/price-toast";
@@ -661,6 +662,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
   /** 저장 요청 — 입력 확인은 handleCreate 가 끝냈다. 회사명을 그 자리에서 받은 뒤 이어서 부르기도 한다. */
   async function submit() {
     setSaving(true);
+    const failed = isEditing ? "수정에 실패했습니다" : "견적 생성에 실패했습니다";
     try {
       let url: string;
       let body: object;
@@ -671,20 +673,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
         url = `/api/sites/${siteId}/estimates`;
         body = payload;
       }
-      const res = await fetch(url, {
-        method: isEditing ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const err = await res.json();
-        if (err.code === COMPANY_NAME_REQUIRED_CODE) {
-          setAskCompany(true);
-          setSaving(false);
-          return;
-        }
-        throw new Error(err.error ?? "실패");
-      }
+      const res = await apiFetch(url, jsonInit(isEditing ? "PATCH" : "POST", body), failed);
       const est = await res.json();
       markSubmitted(); // 초안 삭제 — 화면 이동(언마운트 저장) 전에
       if (isEditing && existing) toastKeptPrice(existing, est);
@@ -693,7 +682,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
       router.push(`/sites/${siteId}/estimates/${est.id}`);
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : isEditing ? "수정에 실패했습니다" : "견적 생성에 실패했습니다");
+      if (e instanceof ApiError && e.code === COMPANY_NAME_REQUIRED_CODE) setAskCompany(true);
+      else toastError(e, failed);
       setSaving(false);
     }
   }
@@ -722,17 +712,13 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
     });
   }
 
+  const PRICE_CHANGE_FAILED = "가격을 바꾸지 못했습니다 — 마진 조정에서 직접 입력해 주세요";
   /** 상세 화면으로 옮겨간 뒤에도 토스트 단추로 가격 기준을 바꾼다 — 잘못 눌러도 되돌릴 수 있게. */
   async function setPriceBasis(
     estimateId: string, body: Record<string, number>, { undo }: { undo?: Record<string, number> } = {},
   ) {
     try {
-      const res = await fetch(`/api/estimates/${estimateId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error();
+      const res = await apiFetch(`/api/estimates/${estimateId}`, jsonInit("PATCH", body), PRICE_CHANGE_FAILED);
       const est = (await res.json()) as Estimate;
       router.refresh();
       if (isClientViewOn()) return; // 위와 같은 까닭 — '되돌리기' 단추도 고객 손에 가지 않게
@@ -745,8 +731,9 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
           ? { label: "되돌리기", onClick: () => trackPriceChange(setPriceBasis(estimateId, undo)) }
           : undefined,
       });
-    } catch {
-      toast.error("가격을 바꾸지 못했습니다 — 마진 조정에서 직접 입력해 주세요");
+    } catch (e) {
+      // 토스트 단추는 누르면 사라진다 — 연결이 끊긴 때도 '다시 시도' 대신 어디서 바꿀지 알려 준다. 고객 보기에선 마진 얘기를 빼고.
+      toastError(e instanceof ApiError && e.status === 401 ? e : null, isClientViewOn() ? "저장하지 못했습니다" : PRICE_CHANGE_FAILED);
     }
   }
 

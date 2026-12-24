@@ -16,6 +16,7 @@ import {
   assertMoneyFitsDb, computeEstimate, DB_INT_MAX, InputError, MAX_AREA_M2, MAX_WORK_DAYS, MIN_AREA_M2,
   parseEstimateBody, type EstimateInput,
 } from "./estimate-input";
+import { koreanOr, SESSION_EXPIRED, SITE_NOT_FOUND } from "./messages";
 import { CONSTRUCTION_TYPES, type ConstructionType } from "./types";
 
 /** 시공면적 범위 — parseEstimateBody 와 같은 상수. 실제 상한은 설정에 따라 더 작을 수 있다 (quickMaxAreaM2). */
@@ -24,9 +25,9 @@ export const QUICK_MAX_AREA_M2 = MAX_AREA_M2;
 /** 평당가 상한 (오타 방지 — 1,000만 원/평). */
 export const QUICK_MAX_PYEONG_PRICE = 10_000_000;
 
-export const QUICK_SITE_NOT_FOUND = "현장을 찾을 수 없습니다 — 삭제됐을 수 있어요";
-export const QUICK_SESSION_EXPIRED = "로그인이 만료되었습니다 — 다시 로그인해 주세요";
-export const QUICK_NETWORK_ERROR = "서버에 연결하지 못했습니다 — 연결을 확인하고 다시 시도해 주세요";
+export { NETWORK_ERROR as QUICK_NETWORK_ERROR } from "./messages";
+export const QUICK_SITE_NOT_FOUND = SITE_NOT_FOUND;
+export const QUICK_SESSION_EXPIRED = SESSION_EXPIRED;
 const QUICK_FAILED = "번개 견적을 만들지 못했습니다";
 
 /**
@@ -177,11 +178,11 @@ export function previewQuickEstimate(
 }
 
 /**
- * 생성 요청 실패 → 토스트 문구 (한국어). 401 은 proxy 가 영문 "Unauthorized" 를, 404 는 현장이 없을 때라
- * 상태로 고정 문구를 쓰고, 그 밖엔 서버의 한국어 { error } (없으면 기본 문구).
+ * 생성 요청 실패 → 토스트 문구 (한국어). 401·404 는 상태로 고정 문구를 쓰고, 그 밖엔 서버의 한국어 { error }
+ * (없거나 영문이면 기본 문구).
  */
 export function quickErrorMessage(status: number, serverError: unknown): string {
   if (status === 401) return QUICK_SESSION_EXPIRED;
   if (status === 404) return QUICK_SITE_NOT_FOUND;
-  return typeof serverError === "string" && serverError.trim() ? serverError : QUICK_FAILED;
+  return koreanOr(serverError, QUICK_FAILED);
 }

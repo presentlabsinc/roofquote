@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
+import { SITE_NOT_FOUND } from "@/lib/messages";
 import { parsePhotos, removeOwnedObjects } from "@/lib/storage";
 import { removeForEstimates } from "@/lib/sent-pdf";
 
@@ -27,7 +28,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   const current = await prisma.site.findFirst({ where: { id, userId: user.id } });
-  if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!current) return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
 
   // Whitelist editable fields — never trust the body for userId/id etc.
   const data: Record<string, unknown> = {};
@@ -52,11 +53,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     removedPhotoUrls = photoUrls(current.photos).filter((u) => !keep.has(u));
   }
   if (Object.keys(data).length === 0) {
-    return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+    return NextResponse.json({ error: "바꿀 내용이 없습니다" }, { status: 400 });
   }
   // updateMany scoped to id+userId is atomic — returns 0 affected if not owned.
   const result = await prisma.site.updateMany({ where: { id, userId: user.id }, data });
-  if (result.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (result.count === 0) return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
   // 목록에서 빠진 사진은 스토리지에서도 삭제 (공개 URL 로 영구 잔존하던 문제).
   if (removedPhotoUrls.length) await removeOwnedObjects(user.id, removedPhotoUrls);
   const site = await prisma.site.findFirst({ where: { id, userId: user.id } });
@@ -70,10 +71,10 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
     where: { id, userId: user.id },
     select: { photos: true, estimates: { select: { id: true } } },
   });
-  if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!current) return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
   // Estimate 는 onDelete: Cascade (2026-09-28) — 현장과 함께 견적·라인도 삭제.
   const result = await prisma.site.deleteMany({ where: { id, userId: user.id } });
-  if (result.count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (result.count === 0) return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
   // 사진과 보관한 발송 PDF 정리 (둘 다 best-effort).
   await Promise.all([
     removeOwnedObjects(user.id, photoUrls(current.photos)),

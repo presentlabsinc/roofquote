@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { useClientView } from "@/lib/client-view";
 import { MapPin, Phone, Pencil, X } from "lucide-react";
 
@@ -48,22 +49,17 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
     if (!address.trim()) { toast.error("현장 주소를 입력해 주세요"); return; }
     setSaving(true);
     try {
-      const res = await fetch(`/api/sites/${siteId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customerName: name,
-          customerPhone: phone || null,
-          siteAddress: address,
-          generalMemo: memo || null,
-        }),
-      });
-      if (!res.ok) throw new Error();
+      await apiFetch(`/api/sites/${siteId}`, jsonInit("PATCH", {
+        customerName: name,
+        customerPhone: phone || null,
+        siteAddress: address,
+        generalMemo: memo || null,
+      }), "수정에 실패했습니다");
       toast.success("수정되었습니다");
       setEditing(false);
       router.refresh();
-    } catch {
-      toast.error("수정에 실패했습니다");
+    } catch (e) {
+      toastError(e, "수정에 실패했습니다", { keepInput: true });
     } finally {
       setSaving(false);
     }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { contentDisposition, safeFileNamePart } from "@/lib/content-disposition";
+import { apiError } from "@/lib/error-page";
 import { downloadSentPdf, looksLikePdf, parseSentPdfName, sentPdfFolder } from "@/lib/sent-pdf";
 
 export const runtime = "nodejs";
@@ -10,27 +11,27 @@ export const dynamic = "force-dynamic";
 const KST_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 
 /** 보낸 견적서 PDF 한 부 열기 — 소유 확인 후 비공개 버킷에서 받아 그대로 돌려준다. */
-export async function GET(_req: Request, { params }: { params: Promise<{ eid: string; name: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ eid: string; name: string }> }) {
   const user = await requireUser();
   const { eid, name } = await params;
 
   const parsed = parseSentPdfName(name);
-  if (!parsed) return NextResponse.json({ error: "보낸 견적서를 찾을 수 없습니다" }, { status: 404 });
+  if (!parsed) return apiError(req, "보낸 견적서를 찾을 수 없습니다", 404);
 
-  const estimate = await prisma.estimate.findFirst({
-    where: { id: eid, site: { userId: user.id } },
-    select: { estimateNumber: true, customerNameSnapshot: true, site: { select: { customerName: true } } },
-  });
-  if (!estimate) return NextResponse.json({ error: "보낸 견적서를 찾을 수 없습니다" }, { status: 404 });
-
+  let estimate;
   let pdf: Buffer | null = null;
   try {
+    estimate = await prisma.estimate.findFirst({
+      where: { id: eid, site: { userId: user.id } },
+      select: { estimateNumber: true, customerNameSnapshot: true, site: { select: { customerName: true } } },
+    });
+    if (!estimate) return apiError(req, "보낸 견적서를 찾을 수 없습니다", 404);
     pdf = await downloadSentPdf(user.id, eid, `${sentPdfFolder(user.id, eid)}/${name}`);
   } catch (e) {
     console.error("[sent-pdf] open failed", { eid, error: e instanceof Error ? e.message : String(e) });
-    return NextResponse.json({ error: "보낸 견적서를 열지 못했습니다" }, { status: 500 });
+    return apiError(req, "보낸 견적서를 열지 못했습니다", 500);
   }
-  if (!pdf || !looksLikePdf(pdf)) return NextResponse.json({ error: "보낸 견적서를 찾을 수 없습니다" }, { status: 404 });
+  if (!pdf || !looksLikePdf(pdf)) return apiError(req, "보낸 견적서를 찾을 수 없습니다", 404);
 
   const customer = safeFileNamePart(estimate.customerNameSnapshot ?? estimate.site.customerName, "고객");
   const day = KST_DATE.format(parsed.sentAt).replace(/-/g, "");

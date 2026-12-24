@@ -157,6 +157,20 @@ describe("GET /api/estimates/[eid]/sent-pdf/[name]", () => {
     expect(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(PDF))).toBe(true);
   });
 
+  it("DB 오류도 한국어로 — 새 탭에는 읽을 수 있는 화면, fetch 에는 JSON", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    prismaMock.estimate.findFirst.mockRejectedValue(new Error("Can't reach database server"));
+    const { GET } = await import("../../app/api/estimates/[eid]/sent-pdf/[name]/route");
+    const name = "20261001T000000000Z-simple.pdf";
+    const tab = await GET(new Request("http://localhost/x", { headers: { accept: "text/html" } }), nameCtx(name));
+    expect([tab.status, tab.headers.get("content-type")]).toEqual([500, "text/html; charset=utf-8"]);
+    const html = await tab.text();
+    expect(html).toContain("<p>보낸 견적서를 열지 못했습니다</p>");
+    expect(html).not.toContain("database");
+    const viaFetch = await GET(new Request("http://localhost/x"), nameCtx(name));
+    expect(await viaFetch.json()).toEqual({ error: "보낸 견적서를 열지 못했습니다" });
+  });
+
   it("남의 견적이면 404", async () => {
     prismaMock.estimate.findFirst.mockResolvedValue(null);
     const { GET } = await import("../../app/api/estimates/[eid]/sent-pdf/[name]/route");

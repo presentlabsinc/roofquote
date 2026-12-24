@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
+import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { uploadPhotosSequentially } from "@/lib/upload-photo";
 import { useClientView } from "@/lib/client-view";
 import { useRouter } from "next/navigation";
@@ -50,12 +51,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
   }, [lightboxIdx, photos.length]);
 
   async function persist(next: PhotoItem[]) {
-    const res = await fetch(`/api/sites/${siteId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ photos: next }),
-    });
-    if (!res.ok) throw new Error("save failed");
+    await apiFetch(`/api/sites/${siteId}`, jsonInit("PATCH", { photos: next }), "사진을 저장하지 못했습니다");
     startTransition(() => router.refresh());
   }
 
@@ -69,7 +65,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
     // 순서대로라 선택한 순서가 그대로 유지된다.
     await uploadPhotosSequentially(files, ({ url, error }) => {
       if (url) uploaded.push({ url, memo: "" });
-      if (error) toast.error(error);
+      if (error) toastError(error, "사진을 올리지 못했습니다", { keepInput: true });
       setUploading((n) => n - 1);
     });
     if (uploaded.length === 0) return;
@@ -78,9 +74,9 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
     try {
       await persist(next);
       toast.success(`${uploaded.length}장 추가됨`);
-    } catch {
+    } catch (e) {
       setPhotos(photos); // rollback
-      toast.error("저장 실패");
+      toastError(e, "사진을 저장하지 못했습니다", { keepInput: true });
     }
   }
 
@@ -100,9 +96,9 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
     try {
       await persist(next);
       toast.success("삭제됨");
-    } catch {
+    } catch (e) {
       setPhotos(prev); // rollback
-      toast.error("삭제 실패");
+      toastError(e, "사진을 삭제하지 못했습니다", { keepInput: true });
     }
   }
 

@@ -55,7 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="flex-1 pb-32 safe-x">{children}</main>
         <BottomNav />
         {/* bottom: 아래쪽 토스트(가격 안내)가 하단 메뉴와 '견적서 미리보기'·제출 단추를 덮지 않게 그 위로 띄운다. */}
-        <Toaster richColors position="top-center" offset={{ bottom: ABOVE_BOTTOM_BARS }} mobileOffset={{ bottom: ABOVE_BOTTOM_BARS }} />
+        <Toaster containerAriaLabel="알림" richColors position="top-center" offset={{ bottom: ABOVE_BOTTOM_BARS }} mobileOffset={{ bottom: ABOVE_BOTTOM_BARS }} />
       </body>
     </html>
   );

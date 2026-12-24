@@ -4,6 +4,7 @@ import { requireUserAndSettings } from "@/lib/auth";
 import { COMPANY_NAME_REQUIRED, isCompanyNameFilled } from "@/lib/company";
 import { createEstimate } from "@/lib/estimate-create";
 import { InputError, parseEstimateBody } from "@/lib/estimate-input";
+import { SITE_NOT_FOUND } from "@/lib/messages";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { user, settings } = await requireUserAndSettings();
@@ -12,7 +13,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Ownership check — can't create an estimate for someone else's site.
   const site = await prisma.site.findFirst({ where: { id: siteId, userId: user.id } });
   if (!site) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
   }
 
   // 회사명이 없으면 고객 견적서에 찍을 이름이 없다 — 폼이 code 를 보고 그 자리에서 묻는다 (CompanyInfoDialog).

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { storagePathFromPublicUrl } from "@/lib/storage";
+import { apiError } from "@/lib/error-page";
+import { ESTIMATE_NOT_FOUND } from "@/lib/messages";
 import { contentDisposition, safeFileNamePart } from "@/lib/content-disposition";
 import { createElement } from "react";
 
@@ -86,7 +88,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eid: str
       prisma.pricingSettings.findUnique({ where: { userId: user.id } }),
     ]);
     if (!estimate) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return apiError(req, ESTIMATE_NOT_FOUND, 404);
     }
     // 마진 분배 비율 — 견적 시점 스냅샷 (2026-09-28). 이후 설정·프리셋을 바꿔도 발송한 견적서의
     // 라인별 금액이 달라지지 않는다. 스냅샷 없는 구 견적만 현재 설정으로 폴백.
@@ -132,6 +134,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ eid: str
       error: err instanceof Error ? err.message : String(err),
       stack: err instanceof Error ? err.stack : undefined,
     });
-    return NextResponse.json({ error: "PDF 생성에 실패했습니다. 잠시 후 다시 시도해 주세요" }, { status: 500 });
+    return apiError(req, "PDF 생성에 실패했습니다. 잠시 후 다시 시도해 주세요", 500);
   }
 }
