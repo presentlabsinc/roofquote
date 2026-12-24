@@ -16,6 +16,7 @@ import { cleanCompanyName, formatPhone, isCompanyNameFilled } from "@/lib/compan
 import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "@/lib/defaults";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
 import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
+import { changedEntries, rebaseEntries } from "@/lib/settings-diff";
 import { uploadSeal } from "@/lib/upload-photo";
 
 // 강판 자재별 단가 카드에 표시할 자재 + 해당 m당 단가 키 매핑.
@@ -95,6 +96,33 @@ const NON_PRICING_KEYS = new Set([
 function sameValue(a: unknown, b: unknown): boolean {
   if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
   return a === b;
+}
+
+type MapKey = (typeof JSON_OVERRIDE_KEYS)[number];
+/** 설정 화면이 다루는 값 전부 — 칸 하나짜리(values)와 품목별 단가 맵(maps). */
+type FormSnapshot = { values: Record<string, unknown>; maps: Record<MapKey, Record<string, unknown>> };
+
+/** PricingSettings 행 → 화면 값 (처음 열 때와 저장한 뒤에 같은 규칙으로). */
+function snapshotOf(row: PricingSettings | null): FormSnapshot {
+  // 저장된 값 우선, 없는 필드(새로 생긴 컬럼)는 공장 기본값.
+  const dv = (row ?? {}) as unknown as Record<string, unknown>;
+  const values: Record<string, unknown> = { ...DEFAULTS };
+  for (const k of Object.keys(DEFAULTS)) {
+    if (dv[k] !== null && dv[k] !== undefined) values[k] = dv[k];
+  }
+  if (row) {
+    // 선택 입력 문자열은 빈 칸으로. 안내 문구도 비운 상태를 존중 — 기본 문구로 되살리지 않는다
+    // (이전엔 지운 A/S 문구가 다음 저장 때 조용히 부활했다).
+    for (const k of ["companyPhone", "companyAddress", "businessRegistrationNumber", "sealImageUrl", "bankAccount", "noticeText"]) {
+      values[k] = (dv[k] as string | null | undefined) ?? "";
+    }
+    // 예전 계정의 회사명 칸에는 안내 문장이 진짜 글자로 들어 있다 — 빈 칸 + 회색 예시로 보여 준다.
+    values.companyName = cleanCompanyName(row.companyName);
+    values.lossRateMode = dv.lossRateMode === "manual" ? "manual" : "auto";
+  }
+  // JSON 맵 — 비면 코드 기본값.
+  const maps = Object.fromEntries(JSON_OVERRIDE_KEYS.map((k) => [k, dv[k] ?? {}])) as FormSnapshot["maps"];
+  return { values, maps };
 }
 
 /** 사업자등록번호 자동 포맷 — xxx-xx-xxxxx (3-2-5, 총 10자리). */
@@ -244,91 +272,67 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
   // ── 프리셋 (활성 프리셋 모델) ──
   const [presetList, setPresetList] = useState(presets);
   const [activeId, setActiveId] = useState<string | null>(activePresetId);
+  // 서버의 활성 프리셋(우리가 아는 한) — '공장 기본값'을 불러오면 activeId 는 비지만 서버는 저장해야 바뀐다.
+  const [serverPresetId, setServerPresetId] = useState<string | null>(activePresetId);
+  const [factoryLoaded, setFactoryLoaded] = useState(false);
   const activeName = presetList.find((p) => p.id === activeId)?.name ?? null;
   const [pickerOpen, setPickerOpen] = useState(false);
   // naming UI: "first" = 활성 프리셋 없을 때 첫 저장, "saveAs" = 다른 이름으로 저장
   const [naming, setNaming] = useState<null | "first" | "saveAs">(null);
   const [nameInput, setNameInput] = useState("");
-  const [values, setValues] = useState<typeof DEFAULTS>(() => {
-    if (!defaultValues) return DEFAULTS;
-    // 저장된 값 우선, 없는 필드(새로 생긴 컬럼)는 공장 기본값.
-    const dv = defaultValues as unknown as Record<string, unknown>;
-    const out = { ...DEFAULTS } as Record<string, unknown>;
-    for (const k of Object.keys(DEFAULTS)) {
-      if (dv[k] !== null && dv[k] !== undefined) out[k] = dv[k];
-    }
-    // 선택 입력 문자열은 빈 칸으로. 안내 문구도 비운 상태를 존중 — 기본 문구로 되살리지 않는다
-    // (이전엔 지운 A/S 문구가 다음 저장 때 조용히 부활했다).
-    for (const k of ["companyPhone", "companyAddress", "businessRegistrationNumber", "sealImageUrl", "bankAccount", "noticeText"]) {
-      out[k] = (dv[k] as string | null | undefined) ?? "";
-    }
-    // 예전 계정의 회사명 칸에는 안내 문장이 진짜 글자로 들어 있다 — 빈 칸 + 회색 예시로 보여 준다.
-    out.companyName = cleanCompanyName(dv.companyName as string | null | undefined);
-    out.lossRateMode = dv.lossRateMode === "manual" ? "manual" : "auto";
-    return out as typeof DEFAULTS;
-  });
-
+  const [initial] = useState(() => snapshotOf(defaultValues));
+  const [values, setValues] = useState(initial.values as typeof DEFAULTS);
 
   function setField<K extends keyof typeof DEFAULTS>(key: K, val: (typeof DEFAULTS)[K]) {
     setValues((v) => ({ ...v, [key]: val }));
   }
 
   // 자재별 유효폭(mm) override — JSON 맵이라 values 와 별도 state. 비면 코드 상수 폴백.
-  const [materialWidths, setMaterialWidths] = useState<Record<string, number>>(
-    () => ((defaultValues as unknown as { materialWidths?: Record<string, number> } | null)?.materialWidths) ?? {},
-  );
+  const [materialWidths, setMaterialWidths] = useState(initial.maps.materialWidths as Record<string, number>);
   function setWidth(materialType: string, mm: number) {
     setMaterialWidths((w) => ({ ...w, [materialType]: mm }));
   }
 
   // 부자재 규격 길이(mm) override — 비면 ACCESSORY_SPEC_KEYS defaultLenMm 폴백.
-  const [accessoryLengths, setAccessoryLengths] = useState<Record<string, number>>(
-    () => ((defaultValues as unknown as { accessoryLengths?: Record<string, number> } | null)?.accessoryLengths) ?? {},
-  );
+  const [accessoryLengths, setAccessoryLengths] = useState(initial.maps.accessoryLengths as Record<string, number>);
   function setAccLen(lenKey: string, mm: number) {
     setAccessoryLengths((m) => ({ ...m, [lenKey]: mm }));
   }
 
   // 단열재 제품별 단위(롤/판) 면적 ㎡ override.
-  const [insulationUnitAreas, setInsulationUnitAreas] = useState<Record<string, number>>(
-    () => ((defaultValues as unknown as { insulationUnitAreas?: Record<string, number> } | null)?.insulationUnitAreas) ?? {},
-  );
+  const [insulationUnitAreas, setInsulationUnitAreas] = useState(initial.maps.insulationUnitAreas as Record<string, number>);
   function setInsArea(typeKey: string, area: number) {
     setInsulationUnitAreas((m) => ({ ...m, [typeKey]: area }));
   }
 
   // ── 2026-07-09 "모든 노브 개방" — JSON override 4종 (비면 코드 기본값) ──
   // 추가 자재 그룹 심플 기본값 — { finishing: {simpleValue}, ... }. 유형별 built-in 위에 병합.
-  const [catalogGroupDefaults, setCatalogGroupDefaults] = useState<Record<string, { simpleValue?: number }>>(
-    () => ((defaultValues as unknown as { catalogDefaults?: Record<string, { simpleValue?: number }> } | null)?.catalogDefaults) ?? {},
-  );
+  const [catalogGroupDefaults, setCatalogGroupDefaults] = useState(initial.maps.catalogDefaults as Record<string, { simpleValue?: number }>);
   // 카탈로그 아이템 단가 — { itemKey: price }. 기성품 자동 라인 + 상세 모드에 적용.
-  const [catalogPrices, setCatalogPrices] = useState<Record<string, number>>(
-    () => ((defaultValues as unknown as { catalogPrices?: Record<string, number> } | null)?.catalogPrices) ?? {},
-  );
+  const [catalogPrices, setCatalogPrices] = useState(initial.maps.catalogPrices as Record<string, number>);
   // 두께 배수 — { "0.4": 0.92, "0.5": 1.08, "0.6": 1.22 }. 0.45 = 기준 1.0 고정.
-  const [thicknessMultipliers, setThicknessMultipliers] = useState<Record<string, number>>(
-    () => ((defaultValues as unknown as { thicknessMultipliers?: Record<string, number> } | null)?.thicknessMultipliers) ?? {},
-  );
+  const [thicknessMultipliers, setThicknessMultipliers] = useState(initial.maps.thicknessMultipliers as Record<string, number>);
   // 지붕형태별 자동 로스율 — { gable: 0.07, ... }.
-  const [roofShapeLossRates, setRoofShapeLossRates] = useState<Record<string, number>>(
-    () => ((defaultValues as unknown as { roofShapeLossRates?: Record<string, number> } | null)?.roofShapeLossRates) ?? {},
-  );
+  const [roofShapeLossRates, setRoofShapeLossRates] = useState(initial.maps.roofShapeLossRates as Record<string, number>);
 
   // ── 저장 안 한 변경 추적 — 프리셋 전환·페이지 이탈 시 경고 ──
-  const currentSerialized = JSON.stringify({
+  const current: FormSnapshot = {
     values,
-    json: { materialWidths, accessoryLengths, insulationUnitAreas, catalogDefaults: catalogGroupDefaults, catalogPrices, thicknessMultipliers, roofShapeLossRates },
-  });
-  // 예전 안내 문장이 붙어 저장된 회사명은 떼고 보여 주지만 서버엔 아직 옛 값이다 — '저장 안 한 변경'으로 시작한다.
-  const [savedSerialized, setSavedSerialized] = useState(() => {
-    const stored = defaultValues?.companyName ?? "";
+    maps: { materialWidths, accessoryLengths, insulationUnitAreas, catalogDefaults: catalogGroupDefaults, catalogPrices, thicknessMultipliers, roofShapeLossRates },
+  };
+  /** 이 화면이 아는 서버 값 — 여기서 바뀐 칸만 저장한다. */
+  const [saved, setSaved] = useState<FormSnapshot>(() => {
+    // 예전 안내 문장이 붙어 저장된 회사명은 떼고 보여 주지만 서버엔 아직 옛 값이다 — '저장 안 한 변경'으로 시작한다.
     // 안내 문장이 섞인 경우만 — 끝에 붙은 빈칸 정도는 고친 것으로 치지 않는다 (안 만졌는데 이탈 경고가 떴다).
-    if (!values.companyName || isCompanyNameFilled(stored)) return currentSerialized;
-    const s = JSON.parse(currentSerialized) as { values: Record<string, unknown> };
-    return JSON.stringify({ ...s, values: { ...s.values, companyName: stored } });
+    const stored = defaultValues?.companyName ?? "";
+    if (!initial.values.companyName || isCompanyNameFilled(stored)) return initial;
+    return { ...initial, values: { ...initial.values, companyName: stored } };
   });
-  const dirty = currentSerialized !== savedSerialized;
+  const changedValues = changedEntries(current.values, saved.values);
+  const changedMaps = Object.fromEntries(
+    JSON_OVERRIDE_KEYS.map((k) => [k, changedEntries(current.maps[k], saved.maps[k])] as const).filter(([, c]) => Object.keys(c).length > 0),
+  );
+  const dirty = Object.keys(changedValues).length > 0 || Object.keys(changedMaps).length > 0;
   // 의도한 새로고침(프리셋 전환·되돌리기) 직전에 켠다 — setState 는 새로고침 전에 반영되지 않아
   // 경고가 그대로 떴다.
   const leavingRef = useRef(false);
@@ -362,49 +366,74 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
 
   // 활성 프리셋 없이 저장된 단가가 공장 기본값과 다른지 — "공장 기본값"이라고 잘못 표시하지 않고,
   // 프리셋을 불러오면 이 값이 덮어써진다는 걸 알리기 위해.
-  const savedIsFactory = (() => {
-    try {
-      const s = JSON.parse(savedSerialized) as { values: Record<string, unknown>; json: Record<string, Record<string, unknown>> };
-      if (Object.values(s.json).some((m) => m && Object.keys(m).length > 0)) return false;
-      const d = DEFAULTS as unknown as Record<string, unknown>;
-      return Object.keys(d).every((k) => NON_PRICING_KEYS.has(k) || sameValue(s.values[k], d[k]));
-    } catch {
-      return false;
-    }
-  })();
+  const savedIsFactory = Object.values(saved.maps).every((m) => Object.keys(m).length === 0) &&
+    Object.entries(DEFAULTS).every(([k, d]) => NON_PRICING_KEYS.has(k) || sameValue(saved.values[k], d));
   const unnamedLabel = savedIsFactory ? "공장 기본값" : "저장된 단가 (이름 없음)";
 
-  /** 현재 폼 값을 라이브 PricingSettings 에 저장. 실패 시 서버 메시지를 담아 throw. */
-  async function saveLive(): Promise<void> {
-    const payload = {
-      ...values,
-      materialWidths,
-      accessoryLengths,
-      insulationUnitAreas,
-      catalogDefaults: catalogGroupDefaults,
-      catalogPrices,
-      thicknessMultipliers,
-      roofShapeLossRates,
-      companyPhone: values.companyPhone || null,
-      companyAddress: values.companyAddress || null,
-      businessRegistrationNumber: values.businessRegistrationNumber || null,
-      sealImageUrl: values.sealImageUrl || null,
-      bankAccount: values.bankAccount || null,
-      noticeText: values.noticeText || null,
+  /**
+   * **바꾼 칸만** 라이브 PricingSettings 에 저장하고, 화면을 서버 값으로 맞춘다 (lib/settings-diff). 전부 보내면
+   * 먼저 열어 둔 화면이 다른 화면에서 바꾼 단가를 옛 값으로 되돌린다. 서버의 활성 프리셋과, 다른 화면에서 바뀐 값이
+   * 있으면 그 안내(`note`)를 돌려준다 — 화면의 숫자가 바뀌고 단가표에도 그 값이 담기므로 꼭 알린다.
+   * 실패 시 서버 메시지를 담아 throw.
+   */
+  async function saveLive(): Promise<{ presetId: string | null; note?: string }> {
+    const sent = current;
+    // 공장 기본값을 불러왔으면 단가 전부 — 이 화면이 모르는 새 다른 화면에서 바뀐 단가까지 공장값으로.
+    const factoryPricing = factoryLoaded
+      ? { ...Object.fromEntries(Object.entries(sent.values).filter(([k]) => !NON_PRICING_KEYS.has(k))), ...sent.maps }
+      : { mapChanges: changedMaps };
+    const res = await apiFetch("/api/settings", jsonInit("POST", {
+      ...changedValues,
+      ...factoryPricing,
+      basePresetId: serverPresetId,
       // 활성 프리셋이 없는 상태(공장 기본값을 불러온 경우 포함)로 저장하면 서버의 활성 프리셋도
       // 해제한다 — 안 그러면 다음 [저장]이 예전 활성 프리셋을 공장값으로 조용히 덮어썼다.
       ...(activeId === null ? { activePresetId: null } : {}),
-    };
-    await apiFetch("/api/settings", jsonInit("POST", payload), "저장에 실패했습니다");
-    setSavedSerialized(currentSerialized);
+    }), "저장에 실패했습니다");
+    const row = (await res.json()) as PricingSettings;
+    const server = snapshotOf(row);
+
+    // 저장하는 사이 더 친 칸은 그대로 두고 나머지는 서버 값으로.
+    setSaved(server);
+    setServerPresetId(row.activePresetId);
+    setFactoryLoaded(false);
+    setValues((cur) => rebaseEntries(cur, sent.values, server.values as typeof DEFAULTS));
+    const rebaseMap = (k: MapKey) => <T extends Record<string, unknown>>(cur: T): T => rebaseEntries(cur, sent.maps[k], server.maps[k] as T);
+    setMaterialWidths(rebaseMap("materialWidths"));
+    setAccessoryLengths(rebaseMap("accessoryLengths"));
+    setInsulationUnitAreas(rebaseMap("insulationUnitAreas"));
+    setCatalogGroupDefaults(rebaseMap("catalogDefaults"));
+    setCatalogPrices(rebaseMap("catalogPrices"));
+    setThicknessMultipliers(rebaseMap("thicknessMultipliers"));
+    setRoofShapeLossRates(rebaseMap("roofShapeLossRates"));
+    // 라우터 캐시에 남은 이 화면도 새로 — 뒤로 가기로 돌아오면 저장 전 단가가 보였다.
+    router.refresh();
+
+    const elsewhere = (now: Record<string, unknown>, mine: Record<string, unknown>, changed: Record<string, unknown>) =>
+      Object.keys(changedEntries(now, mine)).filter((k) => !(k in changed)).length;
+    const count = JSON_OVERRIDE_KEYS.reduce(
+      (n, k) => n + elsewhere(server.maps[k], sent.maps[k], changedMaps[k] ?? {}),
+      elsewhere(server.values, sent.values, changedValues),
+    );
+    return { presetId: row.activePresetId, note: count > 0 ? `다른 화면에서 바꾼 값 ${count}개도 화면에 반영했습니다` : undefined };
+  }
+
+  /** 저장 실패 안내 — 오래된 화면이라 거절된 경우엔 [새로고침] (홈 화면 앱에는 새로고침 단추가 없다). */
+  function saveFailed(e: unknown, fallback: string, note?: string) {
+    if (!(e instanceof ApiError) || e.code !== "settings_stale") return toastError(e, fallback, { keepInput: true, description: note });
+    toast.error(e.message, {
+      description: note,
+      duration: 20_000,
+      action: { label: "새로고침", onClick: () => { leavingRef.current = true; window.location.reload(); } },
+    });
   }
 
   /** 직전 덮어쓰기 되돌리기 — 프리셋과 현재 설정 모두 이전 값으로, 새로고침으로 폼 재초기화. */
-  async function undoOverwrite(presetId: string, name: string | null) {
+  async function undoOverwrite(presetId: string, name: string | null, savedAt: string) {
     try {
-      await apiFetch(`/api/presets/${presetId}`, jsonInit("PATCH", { action: "undo" }), "되돌리기에 실패했습니다");
+      await apiFetch(`/api/presets/${presetId}`, jsonInit("PATCH", { action: "undo", savedAt }), "되돌리기에 실패했습니다");
     } catch (e) {
-      toastError(e, "되돌리기에 실패했습니다", { keepInput: true });
+      saveFailed(e, "되돌리기에 실패했습니다");
       return;
     }
     toast.success(name ? `'${name}' 저장 전 값으로 되돌렸습니다` : "저장 전 값으로 되돌렸습니다");
@@ -425,50 +454,55 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
   async function handleSave() {
     if (companyNameMissing()) return;
     setSaving(true);
+    let note: string | undefined;
     try {
-      await saveLive();
+      ({ note } = await saveLive());
       if (activeId) {
         // 활성 프리셋 덮어쓰기 (현재 단가표 갱신). 실수로 눌렀을 때를 위해 '되돌리기' 제공.
         const failed = `설정은 저장됐지만 '${activeName ?? "프리셋"}' 갱신에 실패했습니다`;
-        await apiFetch(`/api/presets/${activeId}`, jsonInit("PATCH", { action: "overwrite" }), failed)
-          .catch((e) => { throw e instanceof ApiError && e.status === 401 ? e : new Error(failed); });
+        const res = await apiFetch(`/api/presets/${activeId}`, jsonInit("PATCH", { action: "overwrite" }), failed)
+          .catch((e) => { throw e instanceof ApiError && (e.status === 401 || e.code === "settings_stale") ? e : new Error(failed); });
+        const { savedAt, canUndo } = (await res.json()) as { savedAt: string; canUndo: boolean };
         const presetId = activeId;
         const name = activeName;
         toast.success(name ? `저장됨 · '${name}' 갱신` : "저장되었습니다", {
-          duration: 10000,
-          action: { label: "되돌리기", onClick: () => { void undoOverwrite(presetId, name); } },
+          description: note,
+          // 단가가 그대로인 저장(계좌만 고침 등)은 되돌릴 게 없다.
+          ...(canUndo ? { duration: 10000, action: { label: "되돌리기", onClick: () => { void undoOverwrite(presetId, name, savedAt); } } } : {}),
         });
-        router.refresh();
       } else {
         // 활성 프리셋 없음 — 라이브는 저장됐고, 이름 붙여 프리셋으로 만들지 물어봄(선택).
-        toast.success("저장되었습니다");
+        toast.success("저장되었습니다", { description: note });
         setNaming("first");
         setNameInput("");
       }
     } catch (e) {
-      toastError(e, "저장에 실패했습니다", { keepInput: true });
+      saveFailed(e, "저장에 실패했습니다", note);
     } finally {
       setSaving(false);
     }
   }
 
-  /** 이름 확정 — "first"(첫 저장)이면 라이브 이미 저장됨, "saveAs"면 먼저 저장 후 새 프리셋 생성. */
+  /** 이름 확정 — 먼저 저장하고 새 프리셋 생성. 첫 저장 뒤 이름 칸이 떠 있는 사이 고친 단가도 같이 들어간다. */
   async function confirmPresetName() {
     const name = nameInput.trim();
     if (!name) { toast.error("이름을 입력해 주세요."); return; }
-    if (naming === "saveAs" && companyNameMissing()) return;
+    if (companyNameMissing()) return;
     setSaving(true);
+    let note: string | undefined;
     try {
-      if (naming === "saveAs") await saveLive();
-      const res = await apiFetch("/api/presets", jsonInit("POST", { name }), "프리셋 저장에 실패했습니다");
+      const saved = await saveLive();
+      note = saved.note;
+      const res = await apiFetch("/api/presets", jsonInit("POST", { name, basePresetId: saved.presetId }), "프리셋 저장에 실패했습니다");
       const preset = await res.json();
       setPresetList((l) => [...l, { id: preset.id, name: preset.name }]);
       setActiveId(preset.id);
+      setServerPresetId(preset.id);
       setNaming(null); setNameInput("");
-      toast.success(`'${name}' 프리셋으로 저장되었습니다`);
+      toast.success(`'${name}' 프리셋으로 저장되었습니다`, { description: note });
       router.refresh();
     } catch (e) {
-      toastError(e, "프리셋 저장에 실패했습니다", { keepInput: true });
+      saveFailed(e, "프리셋 저장에 실패했습니다", note);
     } finally {
       setSaving(false);
     }
@@ -481,12 +515,12 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
         !confirm("지금 단가는 이름 없이 저장돼 있어 불러오면 덮어써집니다. 보관하려면 먼저 '다른 이름으로' 저장하세요. 계속할까요?")) return;
     setSaving(true);
     try {
-      await apiFetch(`/api/presets/${id}`, jsonInit("PATCH", { action: "activate" }), "불러오기에 실패했습니다");
+      await apiFetch(`/api/presets/${id}`, jsonInit("PATCH", { action: "activate", basePresetId: serverPresetId }), "불러오기에 실패했습니다");
       // 새 값으로 폼을 다시 초기화하려면 전체 새로고침이 가장 확실 (useState 초기화는 mount 시 1회).
       leavingRef.current = true; // 새로고침 직전 이탈 경고 방지
       window.location.reload();
     } catch (e) {
-      toastError(e, "불러오기에 실패했습니다", { keepInput: true });
+      saveFailed(e, "불러오기에 실패했습니다");
       setSaving(false);
     }
   }
@@ -501,6 +535,8 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     }
     setPresetList((l) => l.filter((x) => x.id !== id));
     if (activeId === id) setActiveId(null);
+    if (serverPresetId === id) setServerPresetId(null);
+    router.refresh(); // 뒤로 가기로 돌아왔을 때 지운 단가표가 다시 보이지 않게
     toast.success(`'${name}' 프리셋을 삭제했습니다`);
   }
 
@@ -526,6 +562,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     setCatalogPrices({});
     setThicknessMultipliers({});
     setRoofShapeLossRates({});
+    setFactoryLoaded(true);
     setActiveId(null);
     setPickerOpen(false);
     toast.success("공장 기본값을 불러왔어요. 저장하면 적용됩니다.");

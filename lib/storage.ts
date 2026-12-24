@@ -55,7 +55,8 @@ export async function removeOwnedObjects(userId: string, urls: string[]): Promis
  * 있어, 한정하면 다음 저장 때 조용히 사라진다. 삭제는 removeOwnedObjects 가 본인 폴더만 하므로 안전.
  */
 export const MAX_SITE_PHOTOS = 100;
-export function parsePhotos(v: unknown): { url: string; memo?: string }[] | null {
+type SitePhoto = { url: string; memo?: string };
+export function parsePhotos(v: unknown): SitePhoto[] | null {
   if (!Array.isArray(v) || v.length > MAX_SITE_PHOTOS) return null;
   const out: { url: string; memo?: string }[] = [];
   for (const p of v.slice(0, 100)) {
@@ -66,4 +67,21 @@ export function parsePhotos(v: unknown): { url: string; memo?: string }[] | null
     out.push({ url, ...(typeof memo === "string" && memo.trim() ? { memo: memo.slice(0, 500) } : {}) });
   }
   return out;
+}
+
+/**
+ * **지금 저장된** 목록에 사진을 더하거나 뺀다 (2026-12-25). 화면이 기억하던 목록으로 통째로 바꾸면, 그새 다른
+ * 화면이나 늦게 끝난 업로드가 넣은 사진이 목록에서 빠지고 파일까지 지워졌다. 100장을 넘으면 null.
+ * `removed` = 실제로 목록에서 빠진 주소 — 이것만 스토리지에서 지운다.
+ */
+export function changePhotos(
+  current: unknown,
+  { add = [], removeUrl = null }: { add?: SitePhoto[]; removeUrl?: string | null },
+): { photos: SitePhoto[]; removed: string[] } | null {
+  const before = Array.isArray(current) ? (current as SitePhoto[]) : [];
+  const kept = before.filter((p) => p?.url !== removeUrl);
+  const known = new Set(kept.map((p) => p?.url));
+  const photos = [...kept, ...add.filter((p) => !known.has(p.url))];
+  if (add.length > 0 && photos.length > MAX_SITE_PHOTOS) return null;
+  return { photos, removed: removeUrl !== null && kept.length < before.length ? [removeUrl] : [] };
 }

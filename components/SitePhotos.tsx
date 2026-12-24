@@ -12,9 +12,9 @@ import type { PhotoItem } from "@/lib/types";
  * Site detail photos block — display, fullscreen lightbox, add more, delete.
  *
  * Server-rendered SiteDetailPage hands us the initial photo list. We hold
- * a local copy for optimistic UI; every mutation (add/delete) PATCHes
- * `/api/sites/[id]` with the full new array and then calls router.refresh()
- * so other server-rendered parts of the page stay consistent.
+ * a local copy for optimistic UI; every mutation PATCHes `/api/sites/[id]` with
+ * **only the change** (addPhotos / removePhotoUrl — never the whole list, 다른 화면이
+ * 그새 넣은 사진이 지워진다) and then calls router.refresh() to show the saved list.
  */
 export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
   siteId: string;
@@ -27,7 +27,8 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
   const [photos, setPhotos] = useState<PhotoItem[]>(initialPhotos);
   const [uploading, setUploading] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const [confirmDeleteIdx, setConfirmDeleteIdx] = useState<number | null>(null);
+  // 번호가 아니라 주소로 기억한다 — 확인창이 떠 있는 사이 목록이 새로 그려지면 번호가 다른 사진을 가리킨다.
+  const [confirmDelete, setConfirmDelete] = useState<PhotoItem | null>(null);
   const [, startTransition] = useTransition();
 
   // 서버 페이지가 새 목록으로 다시 그려지면 로컬 상태도 맞춘다 — effect 대신 렌더 중 이전 prop 비교
@@ -50,8 +51,8 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxIdx, photos.length]);
 
-  async function persist(next: PhotoItem[]) {
-    await apiFetch(`/api/sites/${siteId}`, jsonInit("PATCH", { photos: next }), "사진을 저장하지 못했습니다");
+  async function persist(change: { addPhotos: PhotoItem[] } | { removePhotoUrl: string }) {
+    await apiFetch(`/api/sites/${siteId}`, jsonInit("PATCH", change), "사진을 저장하지 못했습니다");
     startTransition(() => router.refresh());
   }
 
@@ -69,35 +70,32 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
       setUploading((n) => n - 1);
     });
     if (uploaded.length === 0) return;
-    const next = [...photos, ...uploaded];
-    setPhotos(next); // optimistic
+    setPhotos((cur) => [...cur, ...uploaded]); // optimistic
     try {
-      await persist(next);
+      await persist({ addPhotos: uploaded });
       toast.success(`${uploaded.length}장 추가됨`);
     } catch (e) {
-      setPhotos(photos); // rollback
+      setPhotos((cur) => cur.filter((p) => !uploaded.includes(p))); // rollback
       toastError(e, "사진을 저장하지 못했습니다", { keepInput: true });
     }
   }
 
-  async function handleDelete(idx: number) {
-    // 업로드 중에는 삭제를 막는다 — 업로드 완료 시 목록이 업로드 시작 시점 기준으로 저장되어
-    // 그 사이 지운 사진이 되살아났다.
-    if (uploading > 0) { toast.info("업로드가 끝난 뒤 삭제해 주세요"); return; }
-    const prev = photos;
-    const next = photos.filter((_, i) => i !== idx);
+  async function handleDelete(photo: PhotoItem) {
+    setConfirmDelete(null);
+    const idx = photos.findIndex((p) => p.url === photo.url);
+    if (idx < 0) return; // 확인창이 떠 있는 사이 다른 화면에서 이미 지웠다
+    const next = photos.filter((p) => p.url !== photo.url);
     setPhotos(next); // optimistic
-    setConfirmDeleteIdx(null);
     // If the deleted photo was open in the lightbox, close it (or move to a valid index).
     if (lightboxIdx !== null) {
       if (next.length === 0) setLightboxIdx(null);
       else if (lightboxIdx >= next.length) setLightboxIdx(next.length - 1);
     }
     try {
-      await persist(next);
+      await persist({ removePhotoUrl: photo.url });
       toast.success("삭제됨");
     } catch (e) {
-      setPhotos(prev); // rollback
+      setPhotos((cur) => cur.some((p) => p.url === photo.url) ? cur : [...cur.slice(0, idx), photo, ...cur.slice(idx)]); // rollback
       toastError(e, "사진을 삭제하지 못했습니다", { keepInput: true });
     }
   }
@@ -168,7 +166,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setConfirmDeleteIdx(i);
+                      setConfirmDelete(p);
                     }}
                     className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white grid place-items-center pressable shadow-sm"
                     aria-label="사진 삭제"
@@ -200,7 +198,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setConfirmDeleteIdx(lightboxIdx);
+                    setConfirmDelete(lightbox);
                   }}
                   className="flex items-center gap-1 px-3 h-9 rounded-full bg-white/10 text-white text-xs font-semibold pressable"
                   aria-label="이 사진 삭제"
@@ -261,10 +259,10 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
       )}
 
       {/* ─── Delete confirmation ─── */}
-      {confirmDeleteIdx !== null && (
+      {confirmDelete && (
         <div
           className="fixed inset-0 z-[60] bg-black/60 grid place-items-center p-4"
-          onClick={() => setConfirmDeleteIdx(null)}
+          onClick={() => setConfirmDelete(null)}
         >
           <div
             className="w-full max-w-xs bg-card rounded-2xl p-5 space-y-4"
@@ -277,14 +275,14 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmDeleteIdx(null)}
+                onClick={() => setConfirmDelete(null)}
                 className="flex-1 h-11 rounded-xl border border-border text-sm font-semibold pressable"
               >
                 취소
               </button>
               <button
                 type="button"
-                onClick={() => confirmDeleteIdx !== null && handleDelete(confirmDeleteIdx)}
+                onClick={() => handleDelete(confirmDelete)}
                 className="flex-1 h-11 rounded-xl bg-red-500 text-white text-sm font-semibold pressable"
               >
                 삭제

@@ -21,6 +21,7 @@ import {
   resolveGroupDefaults,
   mergeGroupModes,
 } from "@/lib/catalog";
+import { UNNAMED_CATALOG_ITEM } from "@/lib/types";
 
 interface Props {
   selections: CatalogSelection[];
@@ -581,7 +582,7 @@ function CustomRow({
         <Input
           value={selection.label}
           onChange={(e) => onUpdate({ label: e.target.value })}
-          placeholder="항목명"
+          placeholder={selection.unitPrice > 0 ? `비워 두면 '${UNNAMED_CATALOG_ITEM}'로 들어가요` : "항목명"}
           className="h-10 rounded-xl text-sm flex-1 bg-card"
         />
         <button

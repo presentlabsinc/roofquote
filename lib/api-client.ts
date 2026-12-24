@@ -40,17 +40,18 @@ export function jsonInit(method: "POST" | "PATCH", body: unknown): RequestInit {
  * 실패 토스트. 로그인이 만료됐으면 [로그인] 단추를 붙인다 — 로그인하면 이 화면으로 돌아온다.
  * `keepInput`: 화면을 떠나면 입력이 사라지는 곳(초안 저장이 없는 폼) — 로그인을 새 창에서 열어 입력을 남긴다.
  */
-export function toastError(e: unknown, fallback: string, { keepInput = false }: { keepInput?: boolean } = {}): void {
+export function toastError(e: unknown, fallback: string, { keepInput = false, description }: { keepInput?: boolean; description?: string } = {}): void {
   const status = e instanceof ApiError ? e.status : null;
   if (status === 401) {
     toast.error(keepInput ? "로그인이 만료되었습니다 — 새 창에서 로그인하고 돌아와 다시 눌러 주세요" : SESSION_EXPIRED, {
       id: "session-expired", // 사진 여러 장이 한꺼번에 실패해도 하나만
       duration: 10_000,
+      description,
       action: { label: "로그인", onClick: () => openLogin(keepInput) },
     });
     return;
   }
-  toast.error(koreanOr(e instanceof Error ? e.message : null, fallback), status === 0 ? { id: "network-error" } : undefined);
+  toast.error(koreanOr(e instanceof Error ? e.message : null, fallback), { description, ...(status === 0 ? { id: "network-error" } : {}) });
 }
 
 function openLogin(keepInput: boolean) {

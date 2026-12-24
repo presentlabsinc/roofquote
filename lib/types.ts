@@ -260,6 +260,10 @@ export interface ExtraCost {
   note?: string;
 }
 
+/** 금액만 넣고 이름을 비운 줄에 붙는 이름 — 그 줄을 버리면 금액이 말없이 견적에서 빠진다 (2026-12-25). */
+export const UNNAMED_EXTRA_COST = "기타 비용";
+export const UNNAMED_CATALOG_ITEM = "추가 자재";
+
 /**
  * Per-estimate price overrides — these temporarily replace fields from
  * PricingSettings for one estimate only. Settings itself is never modified.

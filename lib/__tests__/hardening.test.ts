@@ -46,9 +46,9 @@ describe("parseEstimateBody — 서버 입력 검증", () => {
     expect(parseMarginRate(-0.1)).toBe(-0.1); // 손해 견적은 허용
   });
 
-  it("기타 비용: 이름 없거나 0원인 항목은 버리고 원본을 보존", () => {
+  it("기타 비용: 0원인 항목은 버리고 원본을 보존", () => {
     const i = parseEstimateBody({ ...minimalBody, extraCosts: [{ name: "크레인", amount: 300000 }, { name: "", amount: 5 }, { name: "x", amount: 0 }] });
-    expect(i.extraCosts).toEqual([{ name: "크레인", amount: 300000 }]);
+    expect(i.extraCosts).toEqual([{ name: "크레인", amount: 300000 }, { name: "기타 비용", amount: 5 }]); // 이름만 비면 버리지 않는다
   });
 
   it("절곡 상세 넓이(detailWidthMm)는 simpleQty 와 별도로 보존", () => {

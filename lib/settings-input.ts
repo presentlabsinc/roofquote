@@ -99,6 +99,26 @@ export function sanitizeSettingsData(raw: unknown, opts: { lenient?: boolean; al
   return out;
 }
 
+/**
+ * 설정 화면이 보낸 `mapChanges`({ 맵: { 키: 값 | null } })를 **지금 저장된** 맵에 합친다 — null 은 지움(= 공장 기본값).
+ * 맵을 통째로 받으면 그새 다른 화면에서 바꾼 품목 단가가 옛 값으로 되돌아간다 (2026-12-25).
+ */
+export function mergeMapChanges(current: Record<string, unknown>, raw: unknown): Record<string, unknown> {
+  if (typeof raw !== "object" || raw === null) return {};
+  const merged: Record<string, unknown> = {};
+  for (const [map, changes] of Object.entries(raw as Record<string, unknown>)) {
+    if (!NUMERIC_MAPS.has(map) && map !== "catalogDefaults") continue;
+    if (typeof changes !== "object" || changes === null) continue;
+    const next = { ...(current[map] as Record<string, unknown> | null) };
+    for (const [k, v] of Object.entries(changes as Record<string, unknown>)) {
+      if (v === null) delete next[k];
+      else next[k] = v;
+    }
+    merged[map] = next;
+  }
+  return sanitizeSettingsData(merged);
+}
+
 function coerce(key: string, meta: FieldMeta, value: unknown): unknown {
   if (value === null || value === undefined || value === "") {
     if (!meta.isRequired) return null;

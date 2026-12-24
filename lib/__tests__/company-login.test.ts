@@ -37,7 +37,7 @@ describe("회사명 — 미입력 판정과 입력칸 값", () => {
 const { exchange, update } = vi.hoisted(() => ({ exchange: vi.fn(), update: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-server", () => ({ supabaseServer: async () => ({ auth: { exchangeCodeForSession: exchange } }) }));
-vi.mock("@/lib/prisma", () => ({ prisma: { pricingSettings: { update } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ pricingSettings: { update } }) } }));
 vi.mock("@/lib/auth", () => ({ requireUserAndSettings: async () => ({ user: { id: "user-1" }, settings: {} }) }));
 beforeEach(() => { vi.clearAllMocks(); exchange.mockResolvedValue({ error: null }); update.mockImplementation(async ({ data }) => data); });
 

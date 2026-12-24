@@ -5,6 +5,14 @@ export const SITE_NOT_FOUND = "현장을 찾을 수 없습니다 — 삭제됐�
 export const ESTIMATE_NOT_FOUND = "견적을 찾을 수 없습니다 — 삭제됐을 수 있어요";
 export const LINE_NOT_FOUND = "항목을 찾을 수 없습니다 — 이미 지워졌을 수 있어요";
 export const PRESET_NOT_FOUND = "단가표를 찾을 수 없습니다 — 삭제됐을 수 있어요";
+/** 앱이 업데이트되기 전에 열어 둔 화면이 옛 방식으로 저장하려 할 때. */
+export const SCREEN_OUTDATED = "열어 둔 지 오래된 화면이라 저장하지 않았습니다 — 새로고침한 뒤 다시 해 주세요";
+/** 다른 화면에서 단가표를 바꾼 뒤, 예전 단가표가 떠 있는 설정 화면에서 저장할 때 (code: settings_stale). */
+export const PRESET_CHANGED = "그사이 단가표가 바뀌어 저장하지 않았습니다 — 새로고침한 뒤 다시 고쳐 주세요";
+/** 다른 화면에서 단가표를 바꾼 뒤, 예전 화면에서 단가표를 불러올 때 (code: settings_stale). */
+export const PRESET_CHANGED_LOAD = "그사이 단가표가 바뀌어 불러오지 않았습니다 — 새로고침한 뒤 다시 골라 주세요";
+/** 저장한 뒤 다른 화면에서 단가를 또 저장했는데, 앞 저장의 [되돌리기]를 누를 때 (code: settings_stale). */
+export const UNDO_OUTDATED = "그 뒤에 단가가 또 저장되어 되돌리지 않았습니다 — 새로고침하면 지금 단가가 보입니다";
 
 /** 한국어 문구면 그대로, 아니면(브라우저·라이브러리의 영문 오류, 빈 값) `fallback`. */
 export function koreanOr(text: unknown, fallback: string): string {

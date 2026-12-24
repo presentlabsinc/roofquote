@@ -39,6 +39,7 @@ import {
   type RoofShape,
   type InsulationType,
   INSULATION_TYPES,
+  INSULATION_LABEL,
   INSULATION_PRICE_KEY,
   CONSTRUCTION_TYPES,
   MATERIAL_TYPES,
@@ -65,6 +66,7 @@ import {
   type FinishingMethods,
   resolveFinishingMethod,
   MATERIAL_PRICE_PER_M_KEY,
+  UNNAMED_EXTRA_COST,
 } from "@/lib/types";
 import { applyOverrides, estimateBasePerimeter, getMaterialPriceSqm, pyeongToSqm, sqmToPyeong } from "@/lib/calculations";
 import {
@@ -578,8 +580,9 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
       scaffoldAreaM2: scope.scaffold && scaffoldArea ? parseFloat(scaffoldArea) || 0 : 0,
       otherEquipment: otherEquipment || null,
       scopeFlags: scope,
-      extraCosts: extraCosts.filter((ec) => ec.name?.trim() && ec.amount > 0),
-      catalogSelections: catalogSelections.filter((s) => s.quantity > 0 && s.label.trim()),
+      // 이름을 비운 줄도 금액이 있으면 보낸다 — 서버가 '기타 비용'·'추가 자재'로 넣는다 (parseEstimateBody).
+      extraCosts: extraCosts.filter((ec) => ec.amount > 0),
+      catalogSelections: catalogSelections.filter((s) => s.quantity > 0 && (s.label.trim() || s.unitPrice > 0)),
       catalogModes,
       pricingOverrides,
       finishingMethods,
@@ -918,15 +921,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 headerRight={
                   <CollapseToggle
                     open={showRoofDetails}
-                    onToggle={() => {
-                      if (showRoofDetails) {
-                        setShowRoofDetails(false);
-                        setRoofShape(null);
-                        setRoofShapeNote("");
-                      } else {
-                        setShowRoofDetails(true);
-                      }
-                    }}
+                    onToggle={() => setShowRoofDetails((v) => !v)}
                   />
                 }
               >
@@ -1546,22 +1541,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
               headerRight={
                 <CollapseToggle
                   open={showInsulation}
-                  onToggle={() => {
-                    if (showInsulation) {
-                      setShowInsulation(false);
-                      setInsulationTypes([]);
-                      setInsulationNote("");
-                    } else {
-                      setShowInsulation(true);
-                    }
-                  }}
+                  onToggle={() => setShowInsulation((v) => !v)}
                 />
               }
             >
               <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
                 복수 선택 · 종류별 단가
                 {insulationTypes.length > 0 && !showInsulation && (
-                  <> · 선택됨: <b>{insulationTypes.length}종</b></>
+                  <> · 선택됨: <b>{insulationTypes.map((t) => INSULATION_LABEL[t] ?? t).join(", ")}</b></>
                 )}
               </p>
               {showInsulation && (
@@ -1753,7 +1740,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                         <Input
                           value={ec.name}
                           onChange={(e) => updateExtraCost(i, { name: e.target.value })}
-                          placeholder="항목명 (예: 절곡비, 크레인 사용료)"
+                          placeholder={ec.amount > 0 ? `비워 두면 '${UNNAMED_EXTRA_COST}'으로 들어가요` : "항목명 (예: 절곡비, 크레인 사용료)"}
                           className="h-11 rounded-xl text-sm bg-card"
                         />
                         <div className="flex items-center gap-2">
@@ -2019,6 +2006,7 @@ function UnitInput({ unit, value, onChange }: { label?: string; unit: string; va
 
 /**
  * 섹션 헤더 우측 토글 — 펼치기/접기 둘 다 같은 위치에 놔서 누르기 편하게.
+ * 접기는 화면만 접는다 — 고른 값을 지우지 말 것 (단열재를 접으면 그 금액이 말없이 빠졌다, 2026-12-25).
  * Section 의 headerRight 슬롯에 넣어 사용.
  */
 function CollapseToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {

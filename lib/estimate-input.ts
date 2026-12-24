@@ -17,7 +17,7 @@ import {
   BUILDING_SHAPES, CONSTRUCTION_TYPES, MATERIAL_TYPES, ROOF_SHAPES, THICKNESSES,
   type BuildingShape, type ConstructionType, type ExtraCost, type FinishingMethods,
   type MaterialType, type PricingOverrides, type RoofShape, type ScopeFlags,
-  type SubstructureType, type Thickness,
+  type SubstructureType, type Thickness, UNNAMED_CATALOG_ITEM, UNNAMED_EXTRA_COST,
 } from "./types";
 
 export class InputError extends Error {}
@@ -161,9 +161,9 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
   if (Array.isArray(b.extraCosts)) {
     for (const ec of b.extraCosts) {
       if (!isObj(ec)) continue;
-      const name = (str(ec.name, "기타 비용 이름", 100) ?? "").trim();
+      const name = (str(ec.name, "기타 비용 이름", 100) ?? "").trim() || UNNAMED_EXTRA_COST;
       const amount = num(ec.amount, "기타 비용 금액", { min: 0, max: 10_000_000_000, int: true }, 0) ?? 0;
-      if (!name || amount <= 0) continue;
+      if (amount <= 0) continue;
       extraCosts.push({ name, amount, ...(typeof ec.note === "string" ? { note: ec.note.slice(0, 200) } : {}) });
     }
   }
@@ -194,7 +194,7 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
       catalogSelections.push({
         category: String(s.category ?? "") as CatalogSelection["category"],
         key: String(s.key ?? "").slice(0, 100),
-        label: String(s.label ?? "").slice(0, 100),
+        label: String(s.label ?? "").trim().slice(0, 100) || UNNAMED_CATALOG_ITEM,
         // 옛 선택·초안에 저장된 영문 단위 — 다시 저장하면 화면과 같은 한국어로 (2026-12-24)
         unit: s.unit === "box" ? "박스" : String(s.unit ?? "").slice(0, 20),
         quantity,

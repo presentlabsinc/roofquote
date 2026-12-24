@@ -169,12 +169,12 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 회사명 판정·입력창 | [lib/company.ts](lib/company.ts) (`isCompanyNameFilled`, `cleanCompanyName`, `COMPANY_NAME_REQUIRED`) · [components/CompanyInfoDialog.tsx](components/CompanyInfoDialog.tsx) — 아래 '회사명' |
 | 고객 보기 | [lib/client-view.ts](lib/client-view.ts) (`useClientView`, `setClientView`) · `lib/client-view-server.ts` (`readClientView`) · [components/ClientView.tsx](components/ClientView.tsx) (`InternalOnly`, `InternalScreen`) — 아래 'Client-safe view' |
 | 번개 견적 | [lib/quick-estimate.ts](lib/quick-estimate.ts) (본문 검증·공급가·미리보기, 순수) · `app/api/sites/[id]/estimates/quick/route.ts` · `app/sites/[id]/estimates/quick/` (화면) |
-| 설정 저장 검증 | [lib/settings-input.ts](lib/settings-input.ts) |
+| 설정 저장 검증 · 바꾼 칸만 저장 | [lib/settings-input.ts](lib/settings-input.ts) (`sanitizeSettingsData`, `mergeMapChanges`) · [lib/settings-diff.ts](lib/settings-diff.ts) (화면 쪽 비교·합치기, 순수) — 아래 '먼저 열어 둔 화면' |
 | 스토리지 경로·정리 | [lib/storage.ts](lib/storage.ts) (서버) · [lib/upload-photo.ts](lib/upload-photo.ts) (폰에서 줄여 업로드, EXIF 제거) |
 | 프리셋 스냅샷 범위/헬퍼 | [lib/presets.ts](lib/presets.ts) — `PRESET_EXCLUDE`, `extractPresetSnapshot`, `applyPresetSnapshot` |
 | 프리셋 API | `app/api/presets/route.ts` (생성) + `app/api/presets/[id]/route.ts` (activate/overwrite/undo/rename/delete) |
 | 견적 폼 초안 자동 저장 | [lib/estimate-draft.ts](lib/estimate-draft.ts) (키·저장·만료·payload→초기값·자동 저장 규칙 `DraftAutosaver`, React 없음) · `app/sites/[id]/estimates/new/use-draft-autosave.ts` (디바운스·즉시 저장) · `EstimateFormWithDraft.tsx` (복원 배너) |
-| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) + `api-client.test.ts`(오류 문구 한국어) — `npm test` (vitest, 330케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
+| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) + `api-client.test.ts`(오류 문구 한국어) + `stale-screens.test.ts`(이름 없는 비용·겹친 사진 저장·먼저 열어 둔 설정 화면) — `npm test` (vitest, 349케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
 | Estimate creation API | [app/api/sites/[id]/estimates/route.ts](app/api/sites/[id]/estimates/route.ts) (일반) · `estimates/quick/route.ts` (번개 견적) — 둘 다 `lib/estimate-create.ts` |
 | Estimate edit API (11 actions) | [app/api/estimates/[eid]/route.ts](app/api/estimates/[eid]/route.ts) — see "Estimate edit API" below |
 | PDF generation (inline / download) | [app/api/estimates/[eid]/pdf/route.ts](app/api/estimates/[eid]/pdf/route.ts) — `?download=1` for attachment, otherwise inline for iframe |
@@ -202,6 +202,20 @@ These are real constraints. Violating them silently corrupts past quotes — a u
   부르고 `e.message` 를 띄우면 "Unauthorized"·"Failed to fetch"·JSON 해석 오류가 그대로 보였다. 로그인 만료면 [로그인] 단추가 붙는다. 초안 저장이
   없는 폼(새 현장·설정 등)은 `{ keepInput: true }` — 새 창에서 로그인해 입력을 남긴다. 서버의 `error` 문구도 한국어로 (`api-client.test.ts` 가 소스를 검사).
   설정 칸을 새로 만들면 `SETTING_LABELS` 에 이름을 넣는다 (빠지면 테스트 실패).
+- **먼저 열어 둔 화면이 새 값을 덮지 않게 — 화면은 바꾼 것만 보낸다** (2026-12-25). 폰과 PC 를 같이 켜 두거나, 업로드 중 화면을 나갔다 오거나,
+  뒤로 가기로 옛 화면이 나오면 화면이 기억하던 값은 이미 낡았다. 목록·설정을 통째로 보내면 그새 넣은 사진·단가가 말없이 사라진다.
+  - 현장 사진: PATCH `{ addPhotos }` / `{ removePhotoUrl }` → 서버가 행을 잠그고(`FOR UPDATE`) 지금 목록에 더하고 뺀다 (`lib/storage.ts` `changePhotos`).
+    파일은 실제로 뺀 것만 지운다. `{ photos: 전체 }` 는 409.
+  - 설정: 바꾼 칸 + 단가 맵은 바꾼 항목만 `mapChanges`(null = 지움) + `basePresetId`(화면이 아는 활성 프리셋). 서버의 활성 프리셋이 다르면
+    409 `settings_stale` → [새로고침]. 저장 뒤 화면을 서버 값으로 맞추고 `router.refresh()`. 단가를 `basePresetId` 없이 보내면 409
+    (회사 정보만 보내는 `CompanyInfoDialog` 는 그대로). '공장 기본값'을 불러왔을 때만 단가 전부를 보낸다.
+    다른 화면에서 바뀐 값이 섞여 저장되면 개수를 토스트에 적는다 (`saveLive` 의 `note`).
+  - 단가표: 불러오기·덮어쓰기·새 이름 저장도 설정 행을 잠그고(`lib/settings-lock.ts` `lockSettings`) 지금 값으로 — 활성 프리셋이 그새 바뀌었으면 409.
+    [되돌리기]는 덮어쓰기가 돌려준 `savedAt` 을 보내고, 그 뒤에 단가가 또 저장됐으면 409 (다른 화면의 새 단가까지 옛 값으로 돌아갔다).
+    단가가 그대로인 덮어쓰기는 아무것도 안 바꾼다 (`canUndo: false` — 앞 저장의 되돌리기를 살려 둔다).
+- **입력을 말없이 버리지 말 것** (2026-12-25): '접기'는 화면만 접는다 (고른 값을 지우면 그 금액이 빠진다 — 접힌 제목 옆에 고른 것을 보여 준다).
+  '+ 건물 면적'·'+ 차양 물받이' 는 접기가 아니라 넣기/빼기 단추라 '−' 를 누르면 견적에서 빠진다 (다시 '+' 면 값이 돌아온다).
+  금액만 있고 이름이 빈 '기타 비용'·'직접 추가' 줄은 `UNNAMED_EXTRA_COST`·`UNNAMED_CATALOG_ITEM` 이름으로 넣는다 (`parseEstimateBody`).
 - **숫자 칸은 360px 폭에서 끝자리까지 보여야 한다** (2026-12-24): 수량 스테퍼와 단가를 한 줄에 두지 말고, 단위 글자 폭만큼 `pr-*` 를 줄 것.
 - **숫자 입력칸은 `components/ui/buffered-number-input.tsx`** — 입력 중엔 친 글자 그대로(소수점 %·빈 칸 가능), 값만 부모에 올림. 매 키 입력마다 반올림해 다시 그리는 입력칸을 새로 만들지 말 것.
 
@@ -349,7 +363,7 @@ geometric auto-fill default the user can override**; small consumables
   설정 카드·override UI 에서 행 제거 (DB 컬럼은 구버전 호환으로 유지). override 그룹에
   `bendingPricePerMmPer3m`(절곡 단가) 추가 — 이제 이게 마감 부재들의 실질 단가 노브.
 - 테스트: `lib/__tests__/calculations.test.ts` (vitest, `npm test`) — 마감 방식 분기 + 이중 계산
-  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-24 기준 전체 330케이스).
+  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-25 기준 전체 349케이스).
 
 **✅ RESOLVED (2026-06-12 사용자 확인):** 절곡 단가(`bendingPricePerMmPer3m` 기본 36원)는
 **자재비 + 절곡 가공비 모두 포함.** 함의:
@@ -474,7 +488,7 @@ Each group has **two modes** — the user toggles per group (+ enabled 체크박
   대신 저장 버튼이 `저장 · '표준' 갱신` 으로 대상 표시. 저장 옆에 [다른 이름으로]. 활성 프리셋 없으면(공장 기본값
   상태) 저장 시 이름 입력(선택) 노출. 이름 입력은 하단 sticky 에 인라인.
 - **실수 덮어쓰기 보호 (2026-09-28 사용자 결정: '되돌리기 토스트'):** [저장]이 활성 프리셋을 덮어쓰면 직전 값을
-  `PricingPreset.prevSnapshotJson` 에 보관하고, 10초 토스트의 [되돌리기] → PATCH `{ action: "undo" }` 가 프리셋과
+  `PricingPreset.prevSnapshotJson` 에 보관하고, 10초 토스트의 [되돌리기] → PATCH `{ action: "undo", savedAt }` 가 프리셋과
   현재 설정을 모두 이전 값으로 (1단계). 저장 안 한 변경이 있으면 프리셋 전환·페이지 이탈 시 확인.
 - **공장 기본값 불러와 저장 = 서버 `activePresetId` 도 해제** (`activePresetId: null` 전송). 이전엔 서버에 활성 프리셋이 남아
   다음 [저장]이 예전 프리셋을 공장값으로 조용히 덮어썼다.
@@ -601,7 +615,7 @@ All four are mutually derived: editing one updates the other three. The hero car
   `initial` 로 폼 remount (수정 모드와 같은 초기화·touched 규칙), [버리기] = 삭제 (10초 '되돌리기' 토스트). 제출 성공 시
   이동 전에 삭제. 14일 지난·깨진 초안은 지움. 수정 모드는 초안의 `baseUpdatedAt` ≠ 견적 `updatedAt` 이면 지우고
   "저장된 견적이 바뀌어 이전 초안은 지웠어요". 초안은 하이드레이션 후에만 읽는다 (`useSyncExternalStore` 플래그).
-  payload 에 없는 UI 상태(접힘·펼침, 이름·금액 중 하나만 채운 기타 비용 줄, 꺼진 항목 아래 숫자 등)는 복원되지 않는다.
+  payload 에 없는 UI 상태(접힘·펼침, 금액 없이 이름만 채운 기타 비용 줄, 꺼진 항목 아래 숫자 등)는 복원되지 않는다.
   - **배너가 묻는 동안의 규칙 (저장 규칙은 `DraftAutosaver` — 테스트 있음):** 배너 밑의 새 폼은 같은 키에 쓰므로, 만졌다
     되돌리기만 하면 저장소를 건드리지 않고(처음 상태로 돌아왔을 때 지우는 건 **그 폼이 저장했던** 초안뿐), 저장할 만한 새 입력이
     생기면 덮어쓰기 **직전에** 배너를 닫고 "새 입력을 저장해서 이전 초안은 지웠어요 [되돌리기]" (`DraftTarget.offerRef`).
