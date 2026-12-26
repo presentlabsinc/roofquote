@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requireUserAndSettings } from "@/lib/auth";
-import { calcTotals, calcFromFinalPrice, calcFromSupplyPrice } from "@/lib/calculations";
+import { calcTotals, calcFromFinalPrice, calcFromSupplyPrice, vatOf } from "@/lib/calculations";
 import {
   InputError, assertMoneyFitsDb, computeEstimate, estimateColumns, parseEstimateBody, parseMarginRate, snapshotColumns,
 } from "@/lib/estimate-input";
@@ -105,12 +105,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     // 4. Add a new line item (free-form, isUserEdited=true)
     if (body.action === "add" && typeof body.newLineItem === "object" && body.newLineItem !== null) {
       const n = body.newLineItem as Record<string, unknown>;
-      const name = typeof n.name === "string" ? n.name.trim().slice(0, 100) : "";
+      const name = typeof n.name === "string" ? n.name.trim() : "";
+      if (name.length > 100) return bad(`항목 이름은 100자까지 쓸 수 있습니다 (지금 ${name.length}자)`);
       const quantity = n.quantity === undefined || n.quantity === null || n.quantity === "" ? 1 : Number(n.quantity);
       if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) return bad("수량이 올바르지 않습니다");
       const unitPrice = won(n.unitPrice ?? 0, "단가", 0);
       const category = typeof n.category === "string" && LINE_CATEGORIES.includes(n.category) ? n.category : "other";
-      const unit = typeof n.unit === "string" && n.unit.trim() ? n.unit.trim().slice(0, 20) : "식";
+      const unit = typeof n.unit === "string" && n.unit.trim() ? n.unit.trim() : "식";
+      if (unit.length > 20) return bad(`단위는 20자까지 쓸 수 있습니다 (지금 ${unit.length}자)`);
       const total = Math.round(quantity * unitPrice);
       assertLinesFit(estimate, [...estimate.lineItems, { unitPrice, total }]);
       const maxOrder = Math.max(0, ...estimate.lineItems.map((l) => l.sortOrder));
@@ -179,6 +181,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
       const marginRate = parseMarginRate(body.marginRate);
       const items = await prisma.estimateLineItem.findMany({ where: { estimateId: eid } });
       const totals = calcTotals(items, marginRate, estimate.vatIncluded);
+      assertMoneyFitsDb([], totals);
       const updated = await prisma.estimate.update({
         where: { id: eid },
         data: { ...totals, marginRate, marginMode: "percent", updatedAt: new Date() },
@@ -195,6 +198,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
       const vat = Math.round(supplyPrice * 0.1);
       const finalPrice = estimate.vatIncluded ? supplyPrice + vat : supplyPrice;
       const marginRate = marginAmount / supplyPrice;
+      assertMoneyFitsDb([], { totalCost: estimate.totalCost, marginAmount, supplyPrice, vat, finalPrice });
       const updated = await prisma.estimate.update({
         where: { id: eid },
         data: { marginAmount, marginRate, supplyPrice, vat, finalPrice, marginMode: "amount", updatedAt: new Date() },
@@ -210,12 +214,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     //     계산은 번개 견적과 같은 calcFromSupplyPrice (2026-10-01).
     if (body.supplyPrice !== undefined) {
       const supplyPrice = won(body.supplyPrice, "공급가", 1);
+      const pricing = calcFromSupplyPrice(estimate.totalCost, supplyPrice, estimate.vatIncluded);
+      assertMoneyFitsDb([], { totalCost: estimate.totalCost, ...pricing });
       const updated = await prisma.estimate.update({
         where: { id: eid },
-        data: {
-          ...calcFromSupplyPrice(estimate.totalCost, supplyPrice, estimate.vatIncluded),
-          marginMode: "pyeong", updatedAt: new Date(),
-        },
+        data: { ...pricing, marginMode: "pyeong", updatedAt: new Date() },
         include: { lineItems: { orderBy: { sortOrder: "asc" } }, site: true },
       });
       return NextResponse.json(updated);
@@ -225,6 +228,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     if (body.finalPrice !== undefined) {
       const finalPrice = won(body.finalPrice, "최종 견적가", 1);
       const derived = calcFromFinalPrice(estimate.totalCost, finalPrice, estimate.vatIncluded);
+      // 부가세를 끈 채 같은 금액을 다시 넣거나 [되돌리기](그때의 vat 를 같이 보낸다)를 눌러도, 부가세를 켜면 정했던 최종가 그대로.
+      if (!estimate.vatIncluded) {
+        const kept = typeof body.vat === "number" && Number.isInteger(body.vat) ? body.vat
+          : finalPrice === estimate.supplyPrice ? estimate.vat : undefined;
+        derived.vat = vatOf(finalPrice, kept);
+      }
+      assertMoneyFitsDb([], { totalCost: estimate.totalCost, finalPrice, ...derived });
       const updated = await prisma.estimate.update({
         where: { id: eid },
         data: { finalPrice, ...derived, marginMode: "finalPrice", updatedAt: new Date() },
@@ -240,16 +250,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
       if (typeof body.vatIncluded !== "boolean") return bad("부가세 값이 올바르지 않습니다");
       // 최종가로 정한 견적의 부가세는 '최종가 − 공급가'라 공급가×10% 와 1원 다를 수 있다. 저장된 값을 그대로
       // 써야 껐다 켰을 때 500만원이 5,000,001원이 되지 않는다.
-      const tenPct = Math.round(estimate.supplyPrice * 0.1);
-      const vat = Math.abs(estimate.vat - tenPct) <= 1 ? estimate.vat : tenPct;
+      const vat = vatOf(estimate.supplyPrice, estimate.vat);
+      const finalPrice = body.vatIncluded ? estimate.supplyPrice + vat : estimate.supplyPrice;
+      assertMoneyFitsDb([], { totalCost: estimate.totalCost, marginAmount: estimate.marginAmount, supplyPrice: estimate.supplyPrice, vat, finalPrice });
       const updated = await prisma.estimate.update({
         where: { id: eid },
-        data: {
-          vatIncluded: body.vatIncluded,
-          vat,
-          finalPrice: body.vatIncluded ? estimate.supplyPrice + vat : estimate.supplyPrice,
-          updatedAt: new Date(),
-        },
+        data: { vatIncluded: body.vatIncluded, vat, finalPrice, updatedAt: new Date() },
         include: { lineItems: { orderBy: { sortOrder: "asc" } }, site: true },
       });
       return NextResponse.json(updated);
@@ -259,7 +265,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ eid: s
     //     pdfUrl 은 서버(/api/estimates/[eid]/sent-pdf)만 쓴다 — 본문의 pdfUrl 은 무시.
     const updateData: Record<string, unknown> = {};
     if (body.paymentTerms !== undefined) {
-      if (typeof body.paymentTerms !== "string" || body.paymentTerms.length > 500) return bad("결제 조건 값이 올바르지 않습니다");
+      if (typeof body.paymentTerms !== "string") return bad("결제 조건 값이 올바르지 않습니다");
+      if (body.paymentTerms.length > 500) return bad(`결제 조건은 500자까지 쓸 수 있습니다 (지금 ${body.paymentTerms.length}자)`);
       updateData.paymentTerms = body.paymentTerms;
     }
     if (body.validityDays !== undefined) {

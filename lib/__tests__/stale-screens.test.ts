@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLineItems } from "../calculations";
 import { parseEstimateBody } from "../estimate-input";
 import { FACTORY_DEFAULTS } from "../defaults";
-import { SCREEN_OUTDATED, PRESET_CHANGED, PRESET_CHANGED_LOAD, UNDO_OUTDATED } from "../messages";
+import { SCREEN_OUTDATED, PRESET_CHANGED, PRESET_CHANGED_LOAD, UNDO_DONE, UNDO_OUTDATED } from "../messages";
 import { changedEntries, rebaseEntries } from "../settings-diff";
 import type { PricingSettings } from "@prisma/client";
 
@@ -25,10 +25,15 @@ const { db, tx, removed } = vi.hoisted(() => {
       findMany: vi.fn(async () => db.presets.map((p) => ({ name: p.name }))),
       findUniqueOrThrow: vi.fn(async ({ where }: { where: Row }) => ({ ...preset(where.id) })),
       create: vi.fn(async ({ data }: { data: Row }) => { const p = { ...data, id: `p${db.presets.length + 1}`, prevSnapshotJson: null, updatedAt: new Date(++clock) }; db.presets.push(p); return { ...p }; }),
-      update: vi.fn(async ({ where, data }: { where: Row; data: Row }) => ({ ...Object.assign(preset(where.id)!, data, { updatedAt: new Date(++clock) }) })),
+      update: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
+        const p = Object.assign(preset(where.id)!, data, { updatedAt: new Date(++clock) });
+        if (String(p.prevSnapshotJson) === "Prisma.DbNull") p.prevSnapshotJson = null; // DB 에서 다시 읽으면 null
+        return { ...p };
+      }),
     },
     site: {
       findFirst: vi.fn(async () => (db.site ? { ...db.site } : null)),
+      findMany: vi.fn(async () => (db.site ? [{ photos: db.site.photos }] : [])),
       updateMany: vi.fn(async ({ data }: { data: Row }) => { db.site = { ...db.site, ...data }; return { count: 1 }; }),
     },
   };
@@ -197,6 +202,9 @@ describe("단가표 — 다른 화면의 새 단가를 섞거나 되돌리지 �
     expect(wage(id)).toBe(320_000);
     expect((await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: saved.body.savedAt })).status).toBe(200);
     expect([wage(id), db.settings.dailyWage, db.settings.activePresetId]).toEqual([300_000, 300_000, id]);
+    // 응답이 끊겨 다시 누르면 — 이미 끝난 일이니 [새로고침]이 붙는 안내로
+    expect(await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: saved.body.savedAt }))
+      .toEqual({ status: 409, body: { error: UNDO_DONE, code: "settings_stale" } });
   });
 
   it("그 뒤에 다른 화면에서 또 저장했으면 앞 저장의 되돌리기는 거절", async () => {

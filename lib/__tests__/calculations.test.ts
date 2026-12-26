@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { PricingSettings } from "@prisma/client";
 import {
   buildLineItems,
-  calcBendingCost,
+  bendingLine,
   calcFromFinalPrice,
   calcTotals,
   distributeMarginForDisplay,
@@ -185,17 +185,16 @@ describe("calcFromFinalPrice (최종가 역산)", () => {
   });
 });
 
-// ─── calcBendingCost — 절곡 공식 (자재비+가공비 포함 단가) ───────────
+// ─── bendingLine — 절곡 공식 (자재비+가공비 포함 단가) ───────────
 
-describe("calcBendingCost", () => {
-  it("350mm 용마루 10m × 36원 = 42,000원", () => {
-    expect(calcBendingCost(350, 10, 36)).toBe(42_000);
+describe("bendingLine", () => {
+  it("넓이mm × 단가(원/mm·3m) × 길이/3 — 금액은 수량 × 단가", () => {
+    expect(bendingLine(350, 10, 36)).toEqual({ quantity: 10, unitPrice: 4_200, total: 42_000 });
+    expect(bendingLine(350, 12, 40)).toEqual({ quantity: 12, unitPrice: 4_667, total: 56_004 });
+    expect(bendingLine(200, 0.6, 36)).toEqual({ quantity: 0.6, unitPrice: 2_400, total: 1_440 });
   });
-
-  it("0 입력 가드", () => {
-    expect(calcBendingCost(0, 10, 36)).toBe(0);
-    expect(calcBendingCost(350, 0, 36)).toBe(0);
-    expect(calcBendingCost(350, 10, 0)).toBe(0);
+  it("값이 0 이면 0", () => {
+    expect([bendingLine(0, 10, 36), bendingLine(350, 0, 36), bendingLine(350, 10, 0)].map((l) => l.total)).toEqual([0, 0, 0]);
   });
 });
 
@@ -424,7 +423,7 @@ describe("buildLineItems — 카탈로그 3그룹 (마감재/부자재/물받이
     const accWith = withSub.find((i) => i.name.includes("부자재"))!.total;
     const accWithout = withoutSub.find((i) => i.name.includes("부자재"))!.total;
     // base = 강판 1,160,000 + 스크류 대 60,000 + 하지 목재(140개 × 3,333 = 466,620)
-    expect(accWith).toBe(Math.round((1_160_000 + 60_000 + 140 * 3333) * 0.08));
+    expect(accWith).toBe(8 * Math.round((1_160_000 + 60_000 + 140 * 3333) / 100));
     expect(accWith).toBeGreaterThan(accWithout);
   });
 

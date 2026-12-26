@@ -10,7 +10,7 @@ import { describeKeptPrice, keepPrice, priceBasisBody, pyeongPriceOf, type Price
 
 const AREA = 145.46; // 44평
 function basis(over: Partial<PriceBasis>): PriceBasis {
-  return { marginMode: "percent", marginRate: 0.3, marginAmount: 0, supplyPrice: 0, finalPrice: 0, vatIncluded: true, areaM2: AREA, ...over };
+  return { marginMode: "percent", marginRate: 0.3, marginAmount: 0, supplyPrice: 0, vat: 0, finalPrice: 0, vatIncluded: true, areaM2: AREA, ...over };
 }
 
 describe("keepPrice — 원가만 바뀔 때", () => {
@@ -88,9 +88,9 @@ describe("keepPrice — 면적·부가세도 바뀔 때", () => {
   });
 });
 
-it("priceBasisBody — 되돌리기는 정했던 기준 한 칸만 보낸다", () => {
+it("priceBasisBody — 되돌리기는 정했던 기준만 보낸다 (최종가는 그때의 부가세와 함께)", () => {
   const e = basis({ finalPrice: 8_500_000, supplyPrice: 7_727_273, marginAmount: 1_000_000, marginRate: 0.129 });
-  expect(priceBasisBody({ ...e, marginMode: "finalPrice" })).toEqual({ finalPrice: 8_500_000 });
+  expect(priceBasisBody({ ...e, marginMode: "finalPrice" })).toEqual({ finalPrice: 8_500_000, vat: e.vat });
   expect(priceBasisBody({ ...e, marginMode: "pyeong" })).toEqual({ supplyPrice: 7_727_273 });
   expect(priceBasisBody({ ...e, marginMode: "amount" })).toEqual({ marginAmount: 1_000_000 });
   expect(priceBasisBody({ ...e, marginMode: "percent" })).toEqual({ marginRate: 0.129 });

@@ -44,5 +44,8 @@ export function useDraftAutosave(target: DraftTarget | undefined, payload: objec
   /** 제출 성공 — 초안을 지우고 이후 저장을 멈춘다. 화면 이동 전에 부를 것. */
   const markSubmitted = useCallback(() => saver?.markSubmitted(), [saver]);
 
-  return { markSubmitted };
+  /** 새 견적 제출 직전 — 요청 번호를 초안에 남긴다. */
+  const submitting = useCallback((requestId: string | null) => saver?.submitting(requestId), [saver]);
+
+  return { markSubmitted, submitting };
 }

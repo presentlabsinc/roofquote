@@ -34,8 +34,8 @@ const storage = {
   removeForEstimates: vi.fn(async () => {}),
 };
 vi.mock("@/lib/sent-pdf", async () => ({ ...(await import("../sent-pdf-path")), ...storage }));
-const removeOwnedObjects = vi.fn(async () => {});
-vi.mock("@/lib/storage", () => ({ parsePhotos: vi.fn(), removeOwnedObjects }));
+const removeUnusedPhotos = vi.fn(async () => {});
+vi.mock("@/lib/storage", () => ({ parsePhotos: vi.fn(), removeUnusedPhotos }));
 
 const PDF = new TextEncoder().encode("%PDF-1.7\n%test\n");
 const ctx = { params: Promise.resolve({ eid: EST }) };
@@ -229,6 +229,6 @@ describe("삭제 시 보관본 정리", () => {
     const res = await DELETE(new Request("http://localhost", { method: "DELETE" }), { params: Promise.resolve({ id: "site1" }) });
     expect(res.status).toBe(200);
     expect(storage.removeForEstimates).toHaveBeenCalledWith(USER.id, [EST, "cmzzz999yyy888xxx777www0"]);
-    expect(removeOwnedObjects).toHaveBeenCalled();
+    expect(removeUnusedPhotos).toHaveBeenCalled();
   });
 });

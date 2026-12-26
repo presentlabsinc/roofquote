@@ -99,7 +99,7 @@ export default async function HomePage() {
                   </div>
                   <div className="mt-3 pt-3 border-t border-border/40 flex items-center justify-between text-[11px]">
                     <span className="text-muted-foreground">
-                      {new Date(site.createdAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })}
+                      {new Date(site.createdAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" })}
                     </span>
                     {est && (
                       <div className="flex items-center gap-1.5">

@@ -14,8 +14,8 @@ import {
 } from "../estimate-input";
 import { draftPayloadToInitial } from "../estimate-draft";
 import {
-  parseQuickEstimateBody, previewQuickEstimate, quickErrorMessage, quickEstimateInput, quickMaxAreaM2,
-  QuickNeedsFullFormError, quickSupplyPrice, QUICK_SESSION_EXPIRED, QUICK_SITE_NOT_FOUND,
+  parseQuickEstimateBody, previewQuickEstimate, quickEstimateInput, quickMaxAreaM2,
+  QuickNeedsFullFormError, quickSupplyPrice, QUICK_SITE_NOT_FOUND,
 } from "../quick-estimate";
 import type { ConstructionType } from "../types";
 
@@ -252,24 +252,13 @@ describe("assertMoneyFitsDb — 금액이 컬럼 범위를 넘으면 500 대신 
   });
 });
 
-// ─── 오류 토스트 문구 ── 리뷰 2026-10-01 ───────────────────────────────────
-describe("quickErrorMessage — 영문 'Unauthorized' / 'Not found' 를 보이지 않는다", () => {
-  it.each([
-    [401, "Unauthorized", QUICK_SESSION_EXPIRED],
-    [404, "Not found", QUICK_SITE_NOT_FOUND],
-    [400, "평당가를 입력해 주세요", "평당가를 입력해 주세요"],
-    [500, undefined, "번개 견적을 만들지 못했습니다"],
-    [502, "  ", "번개 견적을 만들지 못했습니다"],
-  ])("%i %j → %s", (status, serverError, expected) => {
-    expect(quickErrorMessage(status, serverError)).toBe(expected);
-  });
-});
-
 // ─── 라우트 (DB·인증 가짜) ────────────────────────────────────────────────
 const prismaMock = {
   site: { findFirst: vi.fn() },
   estimate: { findMany: vi.fn(), create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
-  $transaction: vi.fn(),
+  pricingSettings: { findUniqueOrThrow: vi.fn(async () => auth.settings), update: vi.fn() },
+  $queryRaw: vi.fn(async () => []),
+  $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prismaMock)),
 };
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 const auth = vi.hoisted(() => ({ settings: null as unknown }));

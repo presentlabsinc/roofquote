@@ -25,6 +25,7 @@ export const PRESET_EXCLUDE = new Set<string>([
   "bankAccount",
   "noticeText",
   "estimateNumberStart",
+  "lastEstimateNumber",
   "baselineData",
   "activePresetId",
 ]);

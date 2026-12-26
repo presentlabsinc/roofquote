@@ -60,6 +60,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ eid: str
   const reactPdf = await import("@react-pdf/renderer");
   const { renderToBuffer, Document, Page, Text } = reactPdf;
   const { EstimatePDFDoc } = await import("@/components/EstimatePDF");
+  const { preparePdfText } = await import("@/lib/pdf-text");
 
   // ─── Diagnostic mode ────────────────────────────────────────────────
   // ?test=1 renders a minimal hello-world PDF with zero data and zero font
@@ -107,7 +108,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ eid: str
     const detailLevel = url.searchParams.get("detail") === "detailed" ? "detailed" : "simple";
     const sealImage = await loadSeal(estimate.sealImageUrlSnapshot);
 
-    const element = createElement(EstimatePDFDoc, { estimate, scopeFlags, detailLevel, marginRatios: ratios, sealImage });
+    const text = await preparePdfText(estimate);
+    const element = createElement(EstimatePDFDoc, { ...text, scopeFlags, detailLevel, marginRatios: ratios, sealImage });
     // react-pdf's renderToBuffer is typed for DocumentProps, but it actually
     // accepts any React element whose tree contains a <Document> root.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

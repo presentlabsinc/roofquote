@@ -21,6 +21,7 @@ export interface PriceBasis {
   marginRate: number;
   marginAmount: number;
   supplyPrice: number;
+  vat: number;
   finalPrice: number;
   vatIncluded: boolean;
   areaM2: number;
@@ -52,6 +53,15 @@ export function keepPrice(
   totalCost: number,
   next: { areaM2?: number; vatIncluded?: boolean } = {},
 ): KeptPrice {
+  const kept = applyBasis(prev, totalCost, next);
+  // 최종가로 정한 견적의 부가세는 '최종가 − 공급가'라 공급가×10% 와 1원 다를 수 있다. 공급가가 그대로면 저장된 부가세를
+  // 그대로 둔다 — 부가세를 끈 채 항목을 고치고 다시 켜면 500만원이 5,000,001원이 됐다 (2026-12-25).
+  if (kept.supplyPrice !== prev.supplyPrice || Math.abs(kept.vat - prev.vat) !== 1) return kept;
+  const included = next.vatIncluded ?? prev.vatIncluded;
+  return { ...kept, vat: prev.vat, finalPrice: included ? kept.supplyPrice + prev.vat : kept.supplyPrice };
+}
+
+function applyBasis(prev: PriceBasis, totalCost: number, next: { areaM2?: number; vatIncluded?: boolean }): KeptPrice {
   const vatIncluded = next.vatIncluded ?? prev.vatIncluded;
   const areaM2 = next.areaM2 ?? prev.areaM2;
 
@@ -87,7 +97,7 @@ export function keepPrice(
 /** 이 견적의 기준을 그대로 다시 거는 PATCH 본문 — '되돌리기'용. */
 export function priceBasisBody(e: PriceBasis): Record<string, number> {
   switch (e.marginMode) {
-    case "finalPrice": return { finalPrice: e.finalPrice };
+    case "finalPrice": return { finalPrice: e.finalPrice, vat: e.vat };
     case "pyeong": return { supplyPrice: e.supplyPrice };
     case "amount": return { marginAmount: e.marginAmount };
     default: return { marginRate: e.marginRate };

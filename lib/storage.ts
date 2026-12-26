@@ -1,4 +1,6 @@
 import "server-only";
+import { prisma } from "./prisma";
+import { siteText } from "./site-input";
 import { supabaseAdmin } from "./supabase-server";
 import { PHOTO_BUCKET } from "./supabase";
 
@@ -50,7 +52,28 @@ export async function removeOwnedObjects(userId: string, urls: string[]): Promis
 }
 
 /**
- * 현장 사진 배열 검증 — https URL 만, 메모 길이 제한, 최대 100장.
+ * 현장에서 뺀 사진의 파일 정리 — **다른 현장이 아직 쓰는 파일은 남긴다** (2026-12-25). 등록이 두 번 된 현장은 같은
+ * 파일을 가리켜서, 겹친 하나를 지우면 남은 현장의 사진이 사라졌다. DB 저장이 끝난 뒤에 부를 것 (뺀 결과를 보고 판단).
+ * 확인하지 못하면 지우지 않는다 — 남은 파일은 해가 없지만 지운 사진은 되살릴 수 없다.
+ */
+export async function removeUnusedPhotos(userId: string, urls: string[]): Promise<void> {
+  if (urls.length === 0) return;
+  let used: Set<unknown>;
+  try {
+    const sites = await prisma.site.findMany({
+      where: { userId, OR: urls.map((url) => ({ photos: { array_contains: [{ url }] } })) },
+      select: { photos: true },
+    });
+    used = new Set(sites.flatMap((s) => (Array.isArray(s.photos) ? (s.photos as { url?: unknown }[]).map((p) => p?.url) : [])));
+  } catch (e) {
+    console.error("[storage] shared photo check failed — files kept", e);
+    return;
+  }
+  await removeOwnedObjects(userId, urls.filter((u) => !used.has(u)));
+}
+
+/**
+ * 현장 사진 배열 검증 — https URL 만, 최대 100장. 메모 길이는 siteTextProblem (lib/site-input) 이 먼저 본다.
  * 우리 버킷으로 한정하지 않는 이유: 2026-05-23 이전(뭄바이 프로젝트) 사진 URL 이 남아 있을 수
  * 있어, 한정하면 다음 저장 때 조용히 사라진다. 삭제는 removeOwnedObjects 가 본인 폴더만 하므로 안전.
  */
@@ -62,11 +85,22 @@ export function parsePhotos(v: unknown): SitePhoto[] | null {
   for (const p of v.slice(0, 100)) {
     if (typeof p !== "object" || p === null) continue;
     const url = (p as { url?: unknown }).url;
-    const memo = (p as { memo?: unknown }).memo;
+    const memo = siteText((p as { memo?: unknown }).memo);
     if (typeof url !== "string" || !url.startsWith("https://") || url.length > 1000) continue;
-    out.push({ url, ...(typeof memo === "string" && memo.trim() ? { memo: memo.slice(0, 500) } : {}) });
+    out.push({ url, ...(memo ? { memo } : {}) });
   }
   return out;
+}
+
+/**
+ * 같은 등록을 다시 보냈을 때의 사진 — 폼의 지금 목록(그사이 고친 메모 포함)에, 저장돼 있지만 폼이 모르는 사진을 더한다.
+ * 사진을 말없이 빼지 않는다. 100장을 넘으면 null.
+ */
+export function mergeResubmittedPhotos(current: unknown, submitted: SitePhoto[]): SitePhoto[] | null {
+  const known = new Set(submitted.map((p) => p.url));
+  const stored = Array.isArray(current) ? (current as SitePhoto[]) : [];
+  const photos = [...submitted, ...stored.filter((p) => !known.has(p?.url))];
+  return photos.length > MAX_SITE_PHOTOS ? null : photos;
 }
 
 /**

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiFetch, toastError } from "@/lib/api-client";
+import { useMountedRef } from "@/lib/use-mounted";
 
 /**
  * 현장 삭제 — 견적·사진까지 함께 지운다 (2026-09-28 추가).
@@ -13,6 +14,7 @@ import { apiFetch, toastError } from "@/lib/api-client";
  */
 export function DeleteSiteButton({ siteId, estimateCount, sentCount }: { siteId: string; estimateCount: number; sentCount: number }) {
   const router = useRouter();
+  const mounted = useMountedRef();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -21,7 +23,7 @@ export function DeleteSiteButton({ siteId, estimateCount, sentCount }: { siteId:
     try {
       await apiFetch(`/api/sites/${siteId}`, { method: "DELETE" }, "삭제에 실패했습니다");
       toast.success("현장을 삭제했습니다");
-      router.push("/");
+      if (mounted.current) router.push("/");
       router.refresh();
     } catch (e) {
       toastError(e, "삭제에 실패했습니다");

@@ -21,6 +21,7 @@ import {
   resolveGroupDefaults,
   mergeGroupModes,
 } from "@/lib/catalog";
+import { percentLine } from "@/lib/calculations";
 import { UNNAMED_CATALOG_ITEM } from "@/lib/types";
 
 interface Props {
@@ -117,7 +118,7 @@ function CatalogPickerBase({
       : m.simpleType === "perM"   ? gutterLengthM
       : 0;
     switch (m.simpleType) {
-      case "percent": return Math.round(materialTotalEstimate * v);
+      case "percent": return percentLine(materialTotalEstimate, v).total;
       case "perSqm":
       case "perM":    return Math.round(qty * v);
       case "total":   return Math.round(v);
@@ -396,7 +397,7 @@ function SimpleModeBlock({
   const previewCost = (() => {
     if (!simpleValue || simpleValue <= 0) return 0;
     switch (simpleType) {
-      case "percent": return Math.round(materialTotalEstimate * simpleValue);
+      case "percent": return percentLine(materialTotalEstimate, simpleValue).total;
       case "perSqm":
       case "perM":    return Math.round(qty * simpleValue);
       case "total":   return Math.round(simpleValue);

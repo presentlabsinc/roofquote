@@ -186,9 +186,13 @@ model PricingSettings {
 
   // 견적 번호 시작값 — "YYYY-XXX" 형식의 XXX 가 이 숫자부터 시작.
   // 다른 시스템에서 마이그레이션하거나 특정 번호부터 시작하고 싶을 때 사용.
-  // 새 견적 번호 = estimateNumberStart + (올해 이미 생성된 견적 수).
+  // 새 견적 번호 = max(estimateNumberStart, 올해 가장 큰 번호 + 1) — lib/estimate-create.ts.
   // 기본 1 — 즉 첫 견적은 YYYY-001.
   estimateNumberStart  Int     @default(1)
+
+  // 마지막으로 내준 견적 번호 ("2026-012"). 가장 최근 견적을 지워도 그 번호를 다음 고객에게 다시 쓰지 않게 —
+  // 이미 보낸 견적서와 번호가 겹쳤다 (2026-12-25). 서버만 쓴다 (설정 저장·프리셋 대상 아님).
+  lastEstimateNumber   String?
 
   // 활성 프리셋 — 현재 설정이 어느 프리셋에서 왔는지 추적. null = 아직 프리셋 없음(공장/초기).
   // 프리셋은 PricingSettings 에 값을 복사하는 방식이라 FK relation 은 두지 않음 (느슨한 참조).

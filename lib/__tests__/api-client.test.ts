@@ -84,6 +84,20 @@ describe("toastError", () => {
     tap();
     expect(assign).toHaveBeenCalledTimes(2);
   });
+
+  it("되돌리기가 로그인 만료로 실패 — [로그인]을 눌러도 [되돌리기]가 새 토스트로 남는다", () => {
+    const open = vi.fn(() => ({}) as Window), onClick = vi.fn();
+    vi.stubGlobal("window", { location: { pathname: "/settings", search: "" }, open });
+    vi.stubGlobal("navigator", {});
+    toastError(new ApiError(SESSION_EXPIRED, 401), "되돌리기에 실패했습니다", { retry: { label: "되돌리기", onClick } });
+    const first = shown()[1] as unknown as { id?: string; cancel: { onClick: () => void } };
+    first.cancel.onClick();
+    expect(open).toHaveBeenCalledWith("/login", "_blank");
+    expect(toastErrorFn).toHaveBeenCalledTimes(2);
+    expect([first.id, shown()[1]!.id]).toEqual([undefined, undefined]); // 같은 id 면 sonner 가 새 것까지 치운다
+    shown()[1]!.action!.onClick();
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
 });
 
 it("koreanOr — 한글이 한 글자라도 있어야 그대로", () => {
@@ -132,8 +146,8 @@ describe("소스 점검 — 영문이 화면에 뜰 길을 새로 만들지 않�
   });
 
   it("화면은 fetch 를 직접 부르지 않고, 오류 메시지를 거르지 않은 채 띄우지 않는다", () => {
-    // 직접 부르는 곳: 도우미 자신 · 번개 견적(quickErrorMessage) · 보낸 견적서 목록과 발송 기록(실패를 고정 문구나 빈칸으로)
-    const allowed = ["lib/api-client.ts", "lib/sent-pdf-client.ts", "app/sites/[id]/estimates/quick/QuickEstimateForm.tsx", "app/sites/[id]/estimates/[eid]/EstimateDetail.tsx"];
+    // 직접 부르는 곳: 도우미 자신 · 보낸 견적서 목록과 발송 기록(실패를 고정 문구나 빈칸으로)
+    const allowed = ["lib/api-client.ts", "lib/sent-pdf-client.ts", "app/sites/[id]/estimates/[eid]/EstimateDetail.tsx"];
     const client = files.filter(({ p }) => !p.startsWith("app/api/"));
     expect(client.filter(({ p, src }) => !allowed.includes(p) && /\bfetch\(["'`]\/api|\bfetch\([a-zA-Z]+,/.test(src)).map(({ p }) => p)).toEqual([]);
     expect(client.filter(({ p, src }) => p !== "lib/api-client.ts" && /toast\.error\([^)]*instanceof Error/.test(src)).map(({ p }) => p)).toEqual([]);

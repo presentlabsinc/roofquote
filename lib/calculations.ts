@@ -297,13 +297,19 @@ export function resolveEffectiveLossRate(
   return manualLossRate;
 }
 
+/** 수량의 실수 꼬리 제거 — 3명 × 2.1일이 6.300000000000001 로 저장돼 고객 견적서에 찍혔다. 입력한 소수는 그대로. */
+export function cleanQty(n: number): number {
+  return Math.round(n * 10_000) / 10_000;
+}
+
 /**
  * 절곡 비용 — 넓이mm × 단가(원/mm·3m) × (길이m / 3).
- * 예: 350mm 용마루 10m, 단가 36원 → 350 × 36 × (10/3) = 42,000원
+ * 예: 350mm 용마루 10m, 단가 36원 → 350 × 36 ÷ 3 = 1m 4,200원 × 10m = 42,000원
+ * 1m 값을 먼저 반올림한다 — 금액이 수량 × 단가와 같아야 '원래대로'가 처음 금액으로 돌아간다.
  */
-export function calcBendingCost(widthMm: number, lengthM: number, pricePerMmPer3m: number): number {
-  if (!widthMm || !lengthM || !pricePerMmPer3m) return 0;
-  return Math.round(widthMm * pricePerMmPer3m * (lengthM / 3));
+export function bendingLine(widthMm: number, lengthM: number, pricePerMmPer3m: number): { quantity: number; unitPrice: number; total: number } {
+  const unitPrice = Math.round((widthMm * pricePerMmPer3m) / 3); // 1m 값
+  return { quantity: lengthM, unitPrice, total: Math.round(lengthM * unitPrice) };
 }
 
 /** 카탈로그의 기성품 용마루 본체 키들 — ready 모드 자동 라인의 중복 방지 가드에 사용.
@@ -399,6 +405,11 @@ export interface BuildLineItemsInput {
 }
 
 export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
+  return buildLines(input).items;
+}
+
+/** 라인과 함께 '자재비 %' 항목의 기준 금액(`materialBase`)도 — 폼 미리보기가 실제 라인과 같은 금액을 보여 주게. */
+export function buildLines(input: BuildLineItemsInput): { items: LineItemDraft[]; materialBase: number } {
   const {
     settings: rawSettings, constructionType, materialType, thickness,
     areaM2, scope, workerCount, workDays,
@@ -434,6 +445,10 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
   const effectiveModes = resolveGroupDefaults(mergeGroupModes(settingsDefaults, catalogModes), constructionType);
   const items: LineItemDraft[] = [];
   let order = 0;
+  const pushBending = (name: string, widthMm: number, lengthM: number) => {
+    const line = bendingLine(widthMm, lengthM, settings.bendingPricePerMmPer3m);
+    if (line.total > 0) items.push({ category: "material", name, unit: "m", ...line, sortOrder: order++ });
+  };
 
   // 스틸방수 + 난간: 사용자 시공면적엔 난간(벽 양면) 면적까지 포함해 측정하는 관행
   // (2026-06-16 사용자 확인). 벽 안쪽 면(절반)은 파라펫 자재로 시공 → 본 강판 면적에서
@@ -538,15 +553,7 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
       } else if (ridgeLength > 0) {
         // 절곡 제작 — 단가에 자재비+가공비 포함 (2026-06-12 확정).
         // 구 "용마루 마감" m당 라인(ridgePricePerM)은 제거됨 — 절곡과 병행하면 이중 계산.
-        const bend = calcBendingCost(settings.bendingWidthRidge, ridgeLength, settings.bendingPricePerMmPer3m);
-        if (bend > 0) {
-          items.push({
-            category: "material", name: `용마루 절곡 (${settings.bendingWidthRidge}mm)`,
-            quantity: ridgeLength, unit: "m",
-            unitPrice: Math.round(bend / Math.max(1, ridgeLength)), total: bend,
-            sortOrder: order++,
-          });
-        }
+        pushBending(`용마루 절곡 (${settings.bendingWidthRidge}mm)`, settings.bendingWidthRidge, ridgeLength);
       }
     }
     // 처마/덴조 — 건당 시공 (대부분 인건비). 자재(후레싱/페이샤)는 카탈로그·절곡에서 별도.
@@ -562,15 +569,7 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
     if (geom.flashingLengthM > 0) {
       const flashLen = est("flashingBendingM", "flashingLengthM", () => 0);
       if (flashLen > 0) {
-        const bend = calcBendingCost(settings.bendingWidthFlashing, flashLen, settings.bendingPricePerMmPer3m);
-        if (bend > 0) {
-          items.push({
-            category: "material", name: `프래싱 절곡 (${settings.bendingWidthFlashing}mm)`,
-            quantity: flashLen, unit: "m",
-            unitPrice: Math.round(bend / Math.max(1, flashLen)), total: bend,
-            sortOrder: order++,
-          });
-        }
+        pushBending(`프래싱 절곡 (${settings.bendingWidthFlashing}mm)`, settings.bendingWidthFlashing, flashLen);
       }
     }
   }
@@ -645,46 +644,21 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
     // 두겁 절곡 — 난간/두겁 토글 켰을 때만 (handrail 또는 cap)
     if ((scope.handrail || scope.cap) && capTotal > 0) {
       const capM = capLengthM > 0 ? capLengthM : Math.round(capTotal);
-      const bend = calcBendingCost(settings.bendingWidthCap, capM, settings.bendingPricePerMmPer3m);
-      if (bend > 0) {
-        items.push({
-          category: "material", name: `두겁 절곡 (${settings.bendingWidthCap}mm)`,
-          quantity: capM, unit: "m",
-          unitPrice: Math.round(bend / Math.max(1, capM)),
-          total: bend,
-          sortOrder: order++,
-        });
-      }
+      pushBending(`두겁 절곡 (${settings.bendingWidthCap}mm)`, settings.bendingWidthCap, capM);
     }
     // 미시 절곡 — 옥상 바닥-외벽 접합부 + 옥탑 base 접합부 (난간 + 옥탑 둘레).
     // 마감 방식이 "기성품"이면 자동 절곡 라인 생략 — 사용자가 카탈로그에서 기성품 미시 선택.
     if ((scope.handrail || scope.cap) && capTotal > 0
         && resolveFinishingMethod("mishi", finishingMethods, materialType) === "bending") {
       const mishiLen = baseline?.mishiBendingM ?? Math.round(capTotal);
-      const bend = calcBendingCost(settings.bendingWidthMishi, mishiLen, settings.bendingPricePerMmPer3m);
-      if (bend > 0) {
-        items.push({
-          category: "material", name: `미시 절곡 (${settings.bendingWidthMishi}mm)`,
-          quantity: mishiLen, unit: "m",
-          unitPrice: Math.round(bend / Math.max(1, mishiLen)), total: bend,
-          sortOrder: order++,
-        });
-      }
+      pushBending(`미시 절곡 (${settings.bendingWidthMishi}mm)`, settings.bendingWidthMishi, mishiLen);
     }
     // 프래싱 — 꺾인 건물 형태일 때만 (코너 수 × 파라펫 높이). ㅁ자는 flashingPoints 0.
     if (scope.handrail || scope.cap) {
       const buildingF = BUILDING_SHAPE_FACTORS[effectiveBuildingShape];
       const flashLen = baseline?.flashingBendingM ?? (buildingF.flashingPoints * parapetHeightM);
       if (flashLen > 0) {
-        const bend = calcBendingCost(settings.bendingWidthFlashing, flashLen, settings.bendingPricePerMmPer3m);
-        if (bend > 0) {
-          items.push({
-            category: "material", name: `프래싱 절곡 (${settings.bendingWidthFlashing}mm)`,
-            quantity: flashLen, unit: "m",
-            unitPrice: Math.round(bend / Math.max(1, flashLen)), total: bend,
-            sortOrder: order++,
-          });
-        }
+        pushBending(`프래싱 절곡 (${settings.bendingWidthFlashing}mm)`, settings.bendingWidthFlashing, flashLen);
       }
     }
     // 파라펫 (난간 안쪽 면) — 시공면적에서 분리한 절반 (위 parapetFaceArea, 추가 아님).
@@ -721,27 +695,11 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
       const TRIM_WIDTH_MM = settings.bendingWidthEave; // 트림 넓이 ~ 처마 넓이
       if (rooftopDoorCount > 0) {
         const totalLen = rooftopDoorCount * AVG_DOOR_PERIMETER_M;
-        const bend = calcBendingCost(TRIM_WIDTH_MM, totalLen, settings.bendingPricePerMmPer3m);
-        if (bend > 0) {
-          items.push({
-            category: "material", name: `옥탑 문 트림 (${rooftopDoorCount}개, ${AVG_DOOR_PERIMETER_M}m/개)`,
-            quantity: totalLen, unit: "m",
-            unitPrice: Math.round(bend / Math.max(1, totalLen)), total: bend,
-            sortOrder: order++,
-          });
-        }
+        pushBending(`옥탑 문 트림 (${rooftopDoorCount}개, ${AVG_DOOR_PERIMETER_M}m/개)`, TRIM_WIDTH_MM, totalLen);
       }
       if (rooftopWindowCount > 0) {
         const totalLen = rooftopWindowCount * AVG_WINDOW_PERIMETER_M;
-        const bend = calcBendingCost(TRIM_WIDTH_MM, totalLen, settings.bendingPricePerMmPer3m);
-        if (bend > 0) {
-          items.push({
-            category: "material", name: `옥탑 창문 트림 (${rooftopWindowCount}개, ${AVG_WINDOW_PERIMETER_M}m/개)`,
-            quantity: totalLen, unit: "m",
-            unitPrice: Math.round(bend / Math.max(1, totalLen)), total: bend,
-            sortOrder: order++,
-          });
-        }
+        pushBending(`옥탑 창문 트림 (${rooftopWindowCount}개, ${AVG_WINDOW_PERIMETER_M}m/개)`, TRIM_WIDTH_MM, totalLen);
       }
     }
     // 처마/덴조 — 건당 시공 (스틸방수 옥탑 처마 등). 지붕공사와 동일하게 건당.
@@ -814,7 +772,7 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
   }
 
   // Labor
-  const laborQty = workerCount * workDays;
+  const laborQty = cleanQty(workerCount * workDays);
   items.push({
     category: "labor", name: "인건비", quantity: laborQty, unit: "명·일",
     unitPrice: settings.dailyWage, total: Math.round(laborQty * settings.dailyWage),
@@ -862,7 +820,7 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
   });
 
   // Meals
-  const mealQty = workerCount * workDays;
+  const mealQty = cleanQty(workerCount * workDays);
   items.push({
     category: "meals", name: "식비", quantity: mealQty, unit: "명·일",
     unitPrice: settings.mealCostPerPersonMeal, total: Math.round(mealQty * settings.mealCostPerPersonMeal),
@@ -964,8 +922,9 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
     const insulationArea = Math.round(areaM2 * 1.10 * 10) / 10;
     for (const t of insTypeList) {
       const priceKey = INSULATION_PRICE_KEY[t as InsulationType] ?? "insulationPricePerSqm";
-      const unitPrice = sett[priceKey] || settings.insulationPricePerSqm || 0;
-      if (unitPrice <= 0) continue;
+      // 0원으로 정한 종류는 0원 라인 — 공통가로 바꿔 계산하지도, 줄을 빼지도 않는다 (견적서 공사 범위에는 '단열재 시공'이
+      // 찍히므로, 줄이 없으면 빠진 걸 알 수도 고칠 수도 없다).
+      const unitPrice = sett[priceKey] ?? settings.insulationPricePerSqm ?? 0;
       items.push({
         category: "material", name: `단열재 (${INSULATION_LABEL[t as InsulationType] ?? t})`,
         quantity: insulationArea, unit: "㎡",
@@ -1056,11 +1015,14 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
 
   // 안전망: unitPrice·total 은 DB 정수(원) 컬럼 — 소수 단가 override(예: 300000.5)나 계수 곱이
   // 소수를 만들면 저장이 500 으로 실패했다 (2026-09-28). 원 단위로 반올림해 내보낸다.
-  return items.map((i) => (
-    Number.isInteger(i.unitPrice) && Number.isInteger(i.total)
-      ? i
-      : { ...i, unitPrice: Math.round(i.unitPrice), total: Math.round(i.total) }
-  ));
+  return {
+    items: items.map((i) => (
+      Number.isInteger(i.unitPrice) && Number.isInteger(i.total)
+        ? i
+        : { ...i, unitPrice: Math.round(i.unitPrice), total: Math.round(i.total) }
+    )),
+    materialBase: materialTotalForCategoryPercent,
+  };
 }
 
 /**
@@ -1068,6 +1030,16 @@ export function buildLineItems(input: BuildLineItemsInput): LineItemDraft[] {
  * Returns null if the configured value resolves to ₩0 (so we don't pollute
  * the line-items list with zero-cost entries).
  */
+/**
+ * '자재비 %' 라인 — 수량 = 사람이 읽는 % 값 (0.12 → 12), 단가 = 자재비의 1%. 금액은 언제나 수량 × 단가 —
+ * 자재비 × % 로 따로 내면 '원래대로'(= 수량 × 단가)가 몇 원 다른 금액으로 돌아갔다. 폼 미리보기도 이 함수를 쓴다.
+ */
+export function percentLine(materialBase: number, rate: number): { quantity: number; unitPrice: number; total: number } {
+  const quantity = Math.round(rate * 10000) / 100;
+  const unitPrice = Math.round(materialBase / 100);
+  return { quantity, unitPrice, total: Math.round(quantity * unitPrice) };
+}
+
 function simpleModeLineItem(
   category: CatalogCategory,
   categoryLabel: string,
@@ -1083,10 +1055,8 @@ function simpleModeLineItem(
 
   switch (m.simpleType) {
     case "percent":
-      // 수량 = 사람이 읽는 % 값 (0.12 → 12), 단가 = 자재비의 1% — qty × unitPrice ≈ total 유지.
-      qty = Math.round(v * 10000) / 100;
+      ({ quantity: qty, unitPrice } = percentLine(ctx.materialTotal, v));
       unit = "%";
-      unitPrice = Math.round(ctx.materialTotal / 100);
       break;
     case "perSqm":
       // Prefer user-entered simpleQty; fall back to construction area.
@@ -1108,10 +1078,7 @@ function simpleModeLineItem(
       break;
   }
 
-  // For percent: total = materialTotal × percent. For perSqm/perM/total: qty × unitPrice.
-  const total = m.simpleType === "percent"
-    ? Math.round(ctx.materialTotal * v)
-    : Math.round(qty * unitPrice);
+  const total = Math.round(qty * unitPrice);
 
   if (total <= 0) return null;
 
@@ -1197,6 +1164,12 @@ export function calcFromSupplyPrice(
   };
 }
 
+/** 공급가의 부가세 — 저장돼 있던 값(`kept`)이 10% 와 1원 이내면 그 값. 최종가로 정한 견적의 부가세는 '최종가 − 공급가'라 1원 다를 수 있다. */
+export function vatOf(supplyPrice: number, kept?: number): number {
+  const tenPct = Math.round(supplyPrice * 0.1);
+  return kept !== undefined && Math.abs(kept - tenPct) <= 1 ? kept : tenPct;
+}
+
 export function formatKRW(amount: number): string {
   return amount.toLocaleString("ko-KR") + "원";
 }
@@ -1239,7 +1212,8 @@ export function convertMPriceToSqmPrice(
 /**
  * 자재 타입별 ㎡당 강판 단가 산출 — 신규 견적의 메인 강판 + 파라펫/옥탑 강판 라인이 사용.
  * 자재타입별 m당 단가(천보가) → 두께 배수 → ㎡당 환산(유효폭). PE폼은 여기 미포함(별도 라인).
- * 단가 0 (예: 템바 미정) 이면 LEGACY materialPricePerSqm 로 폴백.
+ * 템바만 m당 단가가 0(미정)이면 설정의 '단가 미정 자재 ㎡당' 으로. 다른 강판의 0 은 0원이다 — 사용자가 0 을 넣었는데
+ * ㎡당 12,000원으로 계산됐다 (2026-12-25).
  */
 export function getMaterialPriceSqm(
   settings: PricingSettings,
@@ -1263,8 +1237,7 @@ export function getMaterialPriceSqm(
   // 두께 배수 — 설정 override (thicknessMultipliers JSON) 우선, 없으면 코드 상수. 0.45 = 기준 1.0.
   const multOverrides = (settings as unknown as { thicknessMultipliers?: Record<string, number> }).thicknessMultipliers ?? null;
   const mult = thickness ? (multOverrides?.[thickness] || THICKNESS_MULT[thickness]) : 1;
-  // m당 단가 0 (미정) → LEGACY ㎡ 단가로 폴백 (두께 배수만 적용).
-  if (!pricePerM || pricePerM <= 0) {
+  if (mt === "tambour" && pricePerM <= 0) {
     return Math.round((settings.materialPricePerSqm ?? 0) * mult);
   }
   const adjustedPerM = pricePerM * mult;

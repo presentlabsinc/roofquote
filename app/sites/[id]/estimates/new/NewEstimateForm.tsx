@@ -66,9 +66,9 @@ import {
   type FinishingMethods,
   resolveFinishingMethod,
   MATERIAL_PRICE_PER_M_KEY,
-  UNNAMED_EXTRA_COST,
+  UNNAMED_EXTRA_COST, NEGATIVE_EXTRA_COST,
 } from "@/lib/types";
-import { applyOverrides, estimateBasePerimeter, getMaterialPriceSqm, pyeongToSqm, sqmToPyeong } from "@/lib/calculations";
+import { applyOverrides, estimateBasePerimeter, pyeongToSqm, sqmToPyeong } from "@/lib/calculations";
 import {
   autoBasePerimeter, autoDrainLength, autoGutterLength, autoLossRate, autoRailPerimeter, autoWorkDays,
   constructionTypeDefaults, NEW_ESTIMATE_DEFAULTS as D, type EstimateFormPayload,
@@ -84,6 +84,9 @@ import { PRICE_TOAST, trackPriceChange } from "@/lib/price-toast";
 import { applyCatalogPrices, DEFAULT_CATALOG, type CatalogSelection, type GroupModesMap } from "@/lib/catalog";
 import { StickySubmit } from "@/app/sites/new/NewSiteForm";
 import type { EstimateFormInitial } from "@/lib/estimate-draft";
+import { previewMaterialBase } from "@/lib/estimate-input";
+import { newRequestId } from "@/lib/request-id";
+import { useMountedRef } from "@/lib/use-mounted";
 import { useDraftAutosave, type DraftTarget } from "./use-draft-autosave";
 import { Ruler, ListChecks, Users, Hammer, Palette, Layers, Wrench, Building2, Plus, X, Receipt, Percent, Package, Pickaxe, Calendar, Coins, ChevronDown, ChevronUp, CloudRain, Waves } from "lucide-react";
 
@@ -115,6 +118,9 @@ function near(a: number | null | undefined, b: number, tol = 0.5): boolean {
 
 export function NewEstimateForm({ siteId, settings, existing, initial, draft }: Props) {
   const router = useRouter();
+  const mounted = useMountedRef();
+  // 응답이 끊겨 다시 눌러도 (초안을 이어서 써도) 견적이 하나만 생긴다
+  const [requestId] = useState(() => draft?.submittedAs ?? newRequestId());
   const isEditing = !!existing;
   const [saving, setSaving] = useState(false);
   const [askCompany, setAskCompany] = useState(false); // 회사명이 없을 때 그 자리에서 묻기
@@ -197,7 +203,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
     return v.length === 7 ? "month" : "date"; // 7 = YYYY-MM, 10 = YYYY-MM-DD
   });
   const [constructionMonth, setConstructionMonth] = useState(() => {
-    if (src?.constructionMonth) return src.constructionMonth;
+    if (src?.constructionMonth) return src.constructionMonth.slice(0, 7); // 날짜까지 정한 견적이면 연월만
     // 다음 달 — 1일 기준으로 계산 (31일에 setMonth(+1) 하면 두 달 뒤로 넘어가던 문제).
     const now = new Date();
     const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -444,18 +450,9 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
   const autoLoss = autoLossRate(eff, constructionType === "steelWaterproof" ? null : roofShape);
   const lossValue = touched.loss ? lossRatePct : String(Math.round(autoLoss * 10000) / 100);
 
-  // 추가 자재 '자재비 %' 미리보기 기준 — 엔진처럼 강판(로스 포함)·PE폼·하지·물받이까지 합산
-  // (이전엔 면적×강판가만 써서 미리보기가 20~30% 작았다). 소모품·절곡 자동분은 작아서 생략.
-  const lossMult = applyLossRate ? 1 + (parseFloat(lossValue) || 0) / 100 : 1;
   const effectiveGutterM = constructionType === "steelWaterproof"
     ? (showAwningGutter ? parseFloat(gutterValue) || 0 : 0)
     : (gutterSides.size > 0 ? roofGutterNum : 0);
-  const materialTotalPreview = Math.round(
-    sqmNum * lossMult * (getMaterialPriceSqm(eff, materialType, thickness) + (hasPeFoam ? eff.peFoamPricePerSqm : 0))
-    + (substructureType === "wood" ? Math.ceil(sqmNum * eff.substructureWoodPiecesPerSqm) * eff.substructureWoodPricePerPiece : 0)
-    + (substructureType === "steel" ? Math.ceil(sqmNum * eff.substructureSteelPiecesPerSqm) * eff.substructureSteelPricePerPiece : 0)
-    + effectiveGutterM * eff.gutterPricePerM,
-  );
 
   function pickConstructionType(t: ConstructionType) {
     // 이미 선택된 유형을 다시 누르면 아무것도 안 함 (범위·자재·물받이·하지가 기본값으로 초기화되던 문제).
@@ -546,8 +543,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
 
     // Pick the right schedule value based on precision
     const scheduleValue = schedulePrecision === "none" ? null
-      : schedulePrecision === "month" ? constructionMonth
-      : constructionDate;
+      : (schedulePrecision === "month" ? constructionMonth : constructionDate) || null;
 
     return {
       constructionType,
@@ -634,12 +630,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
     };
   }
   const payload = buildPayload();
-  const { markSubmitted } = useDraftAutosave(draft, payload);
+  const materialTotalPreview = previewMaterialBase(settings, payload);
+  const { markSubmitted, submitting } = useDraftAutosave(draft, payload);
 
   async function handleCreate() {
     const { areaM2 } = payload;
     if (areaM2 <= 0) { toast.error("시공 면적을 입력해 주세요"); return; }
     if (!constructionType) { toast.error("공사 유형을 선택해 주세요"); return; }
+    if (extraCosts.some((ec) => ec.amount < 0)) { toast.error(NEGATIVE_EXTRA_COST); return; }
     // 빈 칸 = 자동 길이. 자동 길이도 없을 때(둘레·면적 없음)만 막는다. 직접 친 0 은 통과 (= 길이 없이 면만 표시).
     if (constructionType !== "steelWaterproof" && gutterSides.size > 0 && gutterValue.trim() === "" && roofGutterNum <= 0) { toast.error("물받이 길이를 입력해 주세요"); return; }
     // 스틸방수 + 난간/두겁 활성: 난간 둘레 필수 (예전 capLength 가 아니라 railPerimeter)
@@ -674,7 +672,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
         body = { action: "replace", ...payload };
       } else {
         url = `/api/sites/${siteId}/estimates`;
-        body = payload;
+        body = { requestId, ...payload };
+        submitting(requestId);
       }
       const res = await apiFetch(url, jsonInit(isEditing ? "PATCH" : "POST", body), failed);
       const est = await res.json();
@@ -682,7 +681,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
       if (isEditing && existing) toastKeptPrice(existing, est);
       else toast.success("견적이 생성되었습니다");
       // 성공 시 saving 을 풀지 않는다 — 화면 전환 전 재클릭으로 견적이 중복 생성되던 문제.
-      router.push(`/sites/${siteId}/estimates/${est.id}`);
+      if (mounted.current) router.push(`/sites/${siteId}/estimates/${est.id}`);
       router.refresh();
     } catch (e) {
       if (e instanceof ApiError && e.code === COMPANY_NAME_REQUIRED_CODE) setAskCompany(true);
@@ -1753,6 +1752,11 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                           />
                           <span className="text-xs text-muted-foreground font-medium w-6">원</span>
                         </div>
+                        {ec.amount < 0 ? (
+                          <p className="text-[11px] text-destructive">{NEGATIVE_EXTRA_COST}</p>
+                        ) : ec.amount === 0 && ec.name.trim() !== "" && (
+                          <p className="text-[11px] text-amber-700">금액을 넣어야 견적에 들어가요</p>
+                        )}
                       </div>
                       <button
                         type="button" onClick={() => removeExtraCost(i)}

@@ -23,7 +23,7 @@ export default async function NewEstimatePage({
   // flows through the site relation (no userId column on Estimate directly).
   const [clientView, site, existing] = await Promise.all([
     readClientView(),
-    prisma.site.findFirst({ where: { id, userId: user.id } }),
+    prisma.site.findFirst({ where: { id, userId: user.id }, include: { estimates: { select: { id: true } } } }),
     edit
       ? prisma.estimate.findFirst({ where: { id: edit, site: { userId: user.id } } })
       : Promise.resolve(null),
@@ -44,7 +44,7 @@ export default async function NewEstimatePage({
       />
       <div className="max-w-lg mx-auto px-4 pt-4">
         {/* 초안 자동 저장·복원 — 키는 사용자·현장·견적별 (lib/estimate-draft.ts) */}
-        <EstimateFormWithDraft siteId={id} userId={user.id} settings={settings} existing={existing ?? undefined} />
+        <EstimateFormWithDraft siteId={id} userId={user.id} settings={settings} existing={existing ?? undefined} madeIds={site.estimates.map((e) => e.id)} />
       </div>
     </InternalScreen>
   );

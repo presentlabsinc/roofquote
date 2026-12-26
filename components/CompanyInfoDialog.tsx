@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
-import { formatPhone } from "@/lib/company";
+import { formatPhone, formatWhileTyping } from "@/lib/company";
+import { useMountedRef } from "@/lib/use-mounted";
 
 /**
  * 견적을 만들려는데 회사명이 없을 때 그 자리에서 묻는다 (2026-12-24 — 이전엔 마지막 버튼에서 거절만 하고
@@ -26,11 +27,7 @@ export function CompanyInfoDialog({ open, onOpenChange, defaultName, defaultPhon
   const [phone, setPhone] = useState(defaultPhone);
   const [saving, setSaving] = useState(false);
   // 저장 중에 뒤로가기로 화면을 떠났으면 견적을 이어서 만들지 않는다.
-  const mounted = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
+  const mounted = useMountedRef();
 
   async function save() {
     if (saving) return;
@@ -68,7 +65,7 @@ export function CompanyInfoDialog({ open, onOpenChange, defaultName, defaultPhon
           <div>
             <Label htmlFor="company-name" className="text-xs text-muted-foreground mb-1.5 block font-medium">회사명</Label>
             <Input
-              id="company-name" autoFocus value={name} maxLength={100} autoComplete="organization"
+              id="company-name" autoFocus value={name} autoComplete="organization"
               onChange={(e) => setName(e.target.value)}
               placeholder="예: 한빛지붕"
               className="h-12 rounded-xl text-base md:text-base"
@@ -80,7 +77,8 @@ export function CompanyInfoDialog({ open, onOpenChange, defaultName, defaultPhon
             </Label>
             <Input
               id="company-phone" type="tel" inputMode="tel" value={phone} autoComplete="tel"
-              onChange={(e) => setPhone(formatPhone(e.target.value))}
+              onChange={(e) => setPhone(formatWhileTyping(e.target, formatPhone))}
+              onBlur={() => setPhone(formatPhone(phone))}
               placeholder="010-1234-5678"
               className="h-12 rounded-xl text-base md:text-base tabular-nums"
             />

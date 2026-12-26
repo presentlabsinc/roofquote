@@ -118,8 +118,8 @@ Multi-tenant. Every page + API route requires a signed-in user; data is scoped b
   자동으로 열리지 않는다. 이 앱은 테이블을 Prisma(소유자)로만 쓰므로 영향 없음 — 오히려 지금 방침(Data API 차단)과 같다.
   Data API 로 테이블을 읽게 만들 일이 생기면 그 마이그레이션에 **필요한 범위만 GRANT + RLS 정책**을 같이 넣을 것.
 - **스토리지:** 업로드 경로는 `<userId>/<uuid>.<ext>` (`/api/upload` — 라우트 인증 + 매직 바이트로 형식 판별).
-  사진 삭제·현장 삭제 시 `lib/storage.ts` `removeOwnedObjects()` 가 **본인 폴더 파일만** 지운다. 직인 이전 파일은
-  과거 견적 스냅샷이 가리키므로 지우지 않는다. 발송 PDF 는 별도 **비공개** 버킷 — 아래 '발송 PDF 보관'.
+  사진 삭제·현장 삭제 시 `lib/storage.ts` `removeUnusedPhotos()` — **본인 폴더 파일만**, 그리고 **그 사용자의 다른 현장이 아직 쓰는
+  파일은 남긴다** (겹쳐 등록된 현장이 같은 파일을 가리킨다 — 2026-12-25). 직인 이전 파일은 과거 견적 스냅샷이 가리키므로 지우지 않는다. 발송 PDF 는 별도 **비공개** 버킷 — 아래 '발송 PDF 보관'.
 
 ### Adding a new model
 Any new model that holds user-owned data must:
@@ -166,6 +166,10 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 견적 생성 공용 (번호·라인·합계·스냅샷) | [lib/estimate-create.ts](lib/estimate-create.ts) (server-only) — `createEstimate` — 일반 POST·번개 견적 공용 |
 | 정한 가격 유지 규칙 | [lib/price-basis.ts](lib/price-basis.ts) (순수) — `keepPrice`(라인 수정·입력값 수정 공용), `describeKeptPrice`(저장 뒤 안내), `priceBasisBody`(되돌리기) |
 | 화면 → API 요청·실패 안내 | [lib/api-client.ts](lib/api-client.ts) (`apiFetch`, `jsonInit`, `toastError`) · [lib/messages.ts](lib/messages.ts) (서버·화면 공용 문구, `koreanOr`) · [lib/settings-labels.ts](lib/settings-labels.ts) (설정 칸의 한국어 이름) · [lib/error-page.ts](lib/error-page.ts) (`apiError` — 새 탭·미리보기 틀로 바로 여는 API 의 오류는 한국어 화면, fetch 에는 JSON) — 아래 Convention notes |
+| 현장 글자 한도 · 등록 번호 | [lib/site-input.ts](lib/site-input.ts) (순수, 서버·화면 공용) — `SITE_TEXT_LIMITS`, `siteTextProblem`, `siteText` · [lib/request-id.ts](lib/request-id.ts) — `newRequestId`(화면), `parseRequestId`(서버) |
+| 단가표 이름 규칙 | [lib/preset-name.ts](lib/preset-name.ts) (순수, 서버·화면 공용) — `newPresetNameProblem`, `presetNameProblem` |
+| PDF 글자 정리 (한자·이모지) | [lib/pdf-text.ts](lib/pdf-text.ts) (서버) — `preparePdfText` — 아래 gotchas '한자' |
+| 저장을 기다리는 사이 떠난 화면 | [lib/use-mounted.ts](lib/use-mounted.ts) — `useMountedRef` |
 | 회사명 판정·입력창 | [lib/company.ts](lib/company.ts) (`isCompanyNameFilled`, `cleanCompanyName`, `COMPANY_NAME_REQUIRED`) · [components/CompanyInfoDialog.tsx](components/CompanyInfoDialog.tsx) — 아래 '회사명' |
 | 고객 보기 | [lib/client-view.ts](lib/client-view.ts) (`useClientView`, `setClientView`) · `lib/client-view-server.ts` (`readClientView`) · [components/ClientView.tsx](components/ClientView.tsx) (`InternalOnly`, `InternalScreen`) — 아래 'Client-safe view' |
 | 번개 견적 | [lib/quick-estimate.ts](lib/quick-estimate.ts) (본문 검증·공급가·미리보기, 순수) · `app/api/sites/[id]/estimates/quick/route.ts` · `app/sites/[id]/estimates/quick/` (화면) |
@@ -174,7 +178,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 프리셋 스냅샷 범위/헬퍼 | [lib/presets.ts](lib/presets.ts) — `PRESET_EXCLUDE`, `extractPresetSnapshot`, `applyPresetSnapshot` |
 | 프리셋 API | `app/api/presets/route.ts` (생성) + `app/api/presets/[id]/route.ts` (activate/overwrite/undo/rename/delete) |
 | 견적 폼 초안 자동 저장 | [lib/estimate-draft.ts](lib/estimate-draft.ts) (키·저장·만료·payload→초기값·자동 저장 규칙 `DraftAutosaver`, React 없음) · `app/sites/[id]/estimates/new/use-draft-autosave.ts` (디바운스·즉시 저장) · `EstimateFormWithDraft.tsx` (복원 배너) |
-| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) + `api-client.test.ts`(오류 문구 한국어) + `stale-screens.test.ts`(이름 없는 비용·겹친 사진 저장·먼저 열어 둔 설정 화면) — `npm test` (vitest, 349케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
+| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) + `api-client.test.ts`(오류 문구 한국어) + `stale-screens.test.ts`(이름 없는 비용·겹친 사진 저장·먼저 열어 둔 설정 화면) + `leftover-fixes.test.ts`(겹친 현장·단가표 이름·견적 번호·금액 한도 등) + `pdf-text.test.ts`(한자·이모지·결제 조건) — `npm test` (vitest, 430케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
 | Estimate creation API | [app/api/sites/[id]/estimates/route.ts](app/api/sites/[id]/estimates/route.ts) (일반) · `estimates/quick/route.ts` (번개 견적) — 둘 다 `lib/estimate-create.ts` |
 | Estimate edit API (11 actions) | [app/api/estimates/[eid]/route.ts](app/api/estimates/[eid]/route.ts) — see "Estimate edit API" below |
 | PDF generation (inline / download) | [app/api/estimates/[eid]/pdf/route.ts](app/api/estimates/[eid]/pdf/route.ts) — `?download=1` for attachment, otherwise inline for iframe |
@@ -206,6 +210,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
   뒤로 가기로 옛 화면이 나오면 화면이 기억하던 값은 이미 낡았다. 목록·설정을 통째로 보내면 그새 넣은 사진·단가가 말없이 사라진다.
   - 현장 사진: PATCH `{ addPhotos }` / `{ removePhotoUrl }` → 서버가 행을 잠그고(`FOR UPDATE`) 지금 목록에 더하고 뺀다 (`lib/storage.ts` `changePhotos`).
     파일은 실제로 뺀 것만 지운다. `{ photos: 전체 }` 는 409.
+  - 현장 정보(`EditableSiteCard`): 고치기 시작할 때와 달라진 칸만 보낸다.
   - 설정: 바꾼 칸 + 단가 맵은 바꾼 항목만 `mapChanges`(null = 지움) + `basePresetId`(화면이 아는 활성 프리셋). 서버의 활성 프리셋이 다르면
     409 `settings_stale` → [새로고침]. 저장 뒤 화면을 서버 값으로 맞추고 `router.refresh()`. 단가를 `basePresetId` 없이 보내면 409
     (회사 정보만 보내는 `CompanyInfoDialog` 는 그대로). '공장 기본값'을 불러왔을 때만 단가 전부를 보낸다.
@@ -213,9 +218,21 @@ These are real constraints. Violating them silently corrupts past quotes — a u
   - 단가표: 불러오기·덮어쓰기·새 이름 저장도 설정 행을 잠그고(`lib/settings-lock.ts` `lockSettings`) 지금 값으로 — 활성 프리셋이 그새 바뀌었으면 409.
     [되돌리기]는 덮어쓰기가 돌려준 `savedAt` 을 보내고, 그 뒤에 단가가 또 저장됐으면 409 (다른 화면의 새 단가까지 옛 값으로 돌아갔다).
     단가가 그대로인 덮어쓰기는 아무것도 안 바꾼다 (`canUndo: false` — 앞 저장의 되돌리기를 살려 둔다).
+    설정 화면의 새로고침은 `reloadSettings()` 로만 — 토스트를 다른 화면에서 누르면 그 화면을 새로고침해 적던 글을 지웠다.
+- **넘친 글을 말없이 자르지 말 것** (2026-12-25): 서버는 `.slice()` 로 자르지 말고 400 + 한도와 지금 글자 수, 화면은 제출 때 같은 함수로
+  먼저 확인한다. 입력칸에 `maxLength` 도 걸지 않는다 — 붙여 넣은 글이 브라우저에서 말없이 잘린다.
+  자동 표기(`formatPhone`)도 번호 하나로 읽을 수 없으면 친 그대로 둔다. 자동 표기 칸은 `formatWhileTyping` 으로 — 가운데를 고치는 중에
+  글자를 바꾸면 커서가 끝으로 튀어 다른 번호가 된다 (칸을 나갈 때 정리).
+- **저장이 끝난 뒤의 화면 이동은 `if (mounted.current) router.push(...)`** (`useMountedRef`) + `router.refresh()` — 느린 저장 중에 다른
+  화면으로 간 사용자를 끌고 가 적던 글을 지웠고, 목록은 라우터 캐시의 옛 것이 보였다. 성공 토스트는 떠났어도 띄운다.
+- **새 현장·견적은 화면이 만든 uuid(`requestId`)가 id** — 응답이 끊겨 다시 눌러도 하나만 생긴다 (옛 행의 id 는 cuid). 같은 번호로 다시 오면
+  현장은 그 행에 지금 입력을 담고(사진은 빼지 않는다), 견적은 지금 입력으로 다시 만든다(번호 유지). 그새 고쳤거나 고객에게
+  보냈거나 만든 지 30분이 지난 견적은 두고 새로 만든다 (`createEstimate`). 폼 초안에도 요청 번호를 남겨(`submittedAs`)
+  이어서 쓴 폼이 같은 번호로 보내고, 보낸 그대로(`asSent`)이고 견적이 이미 있으면 다시 묻지 않는다.
 - **입력을 말없이 버리지 말 것** (2026-12-25): '접기'는 화면만 접는다 (고른 값을 지우면 그 금액이 빠진다 — 접힌 제목 옆에 고른 것을 보여 준다).
   '+ 건물 면적'·'+ 차양 물받이' 는 접기가 아니라 넣기/빼기 단추라 '−' 를 누르면 견적에서 빠진다 (다시 '+' 면 값이 돌아온다).
   금액만 있고 이름이 빈 '기타 비용'·'직접 추가' 줄은 `UNNAMED_EXTRA_COST`·`UNNAMED_CATALOG_ITEM` 이름으로 넣는다 (`parseEstimateBody`).
+  마이너스 기타 비용은 거절하고 최종 견적가에서 조정하게 안내 (`NEGATIVE_EXTRA_COST` — 고객 PDF 에 음수 줄을 두지 않는다).
 - **숫자 칸은 360px 폭에서 끝자리까지 보여야 한다** (2026-12-24): 수량 스테퍼와 단가를 한 줄에 두지 말고, 단위 글자 폭만큼 `pr-*` 를 줄 것.
 - **숫자 입력칸은 `components/ui/buffered-number-input.tsx`** — 입력 중엔 친 글자 그대로(소수점 %·빈 칸 가능), 값만 부모에 올림. 매 키 입력마다 반올림해 다시 그리는 입력칸을 새로 만들지 말 것.
 
@@ -273,7 +290,7 @@ system:
 - `steelWaterproof`: 난간 둘레(`railPerimeterM`)는 폼이 **바닥 기준 역산 자동값**을 채우고 사용자가 고칠 수 있음
   (아래 '면적 → 전체 자동 채움'), 옥탑 둘레(`rooftopStructurePerimeterM`)는 직접 입력.
 
-**Bending cost** = `calcBendingCost(widthMm, lengthM, pricePerMmPer3m)` = `width × unit × (length/3)`.
+**Bending cost** = `bendingLine(widthMm, lengthM, pricePerMmPer3m)` = 1m 단가 `round(width × unit ÷ 3)` × 길이.
 Widths per 부재 in settings (`bendingWidthRidge` 등), unit `bendingPricePerMmPer3m` (기본 36).
 
 **Per-type line generation** (all gated on scope flags; user edits after):
@@ -282,6 +299,9 @@ Widths per 부재 in settings (`bendingWidthRidge` 등), unit `bendingPricePerMm
   옥탑 문/창 트림(개수×평균둘레), 처마/덴조, 스테인리스 배수로, 홈통, 배수구 타공.
 - 공통 소모품 (**항상 자동 — 건물형태 불필요**, 2026-06-17): 스크류 대(면적×2/㎡), 스크류 소(절곡길이×3.3/m), 실리콘(접합부÷6m). 길이 기반은 절곡 라인 없으면 0 → 라인 생략.
 - 단열재(insulationTypes multi-select), PE폼(hasPeFoam, 기본 ON — 강판/바닥에 ㎡당 추가).
+
+**0원은 0원이다** (2026-12-25): 사용자가 0 으로 정한 강판·단열재는 0원 라인으로 넣는다 (줄을 빼면 빠진 걸 모른다). m당 단가 0 을 '㎡당 단가로 대신'하는 건 공장값이
+0(미정)인 템바뿐. **'자재비 %' 의 기준은 `buildLines().materialBase`** — 폼 미리보기(`previewMaterialBase`)도 저장과 같은 계산을 쓴다. 어림 공식을 따로 만들지 말 것.
 
 **Loss rate** — `resolveEffectiveLossRate(lossRateMode, roofShape, manualRate)`:
 `PricingSettings.lossRateMode` = `"auto"` (지붕형태별 ROOF_SHAPE_FACTORS lossRate) | `"manual"`
@@ -306,7 +326,8 @@ Widths per 부재 in settings (`bendingWidthRidge` 등), unit `bendingPricePerMm
   30평 건물 한 면 ≈ 10m), 작업일수 = max(2, ceil(면적/90)) (샘플 실측: 215㎡=3일, ~100㎡=2일).
   물받이 길이는 건물형태 없어도 rectangle 폴백으로 자동.
 - 스틸방수 기본 scope 에 handrail+cap 포함 (옥상엔 파라펫이 사실상 항상 있음 — 없는 현장만 해제).
-- % 심플 라인 표시: 수량 = 12(%), 단가 = 자재비의 1% (구 0.12 표시 버그 수정).
+- % 심플 라인: 수량 = 12(%), 단가 = 자재비의 1%, 금액 = 수량 × 단가 (`percentLine` — 폼 미리보기도 같이. 모든 자동 라인은 금액 = 수량 × 단가라야
+  '원래대로'가 처음 금액으로 돌아간다).
 
 **설정 노브 전면 개방 (2026-07-09) — "엔진이 쓰는 돈 숫자는 전부 설정에서":**
 - 신규 컬럼 6종: `catalogPrices`(카탈로그 아이템 단가 override, 기성품 자동 라인+상세 모드 공용),
@@ -363,7 +384,7 @@ geometric auto-fill default the user can override**; small consumables
   설정 카드·override UI 에서 행 제거 (DB 컬럼은 구버전 호환으로 유지). override 그룹에
   `bendingPricePerMmPer3m`(절곡 단가) 추가 — 이제 이게 마감 부재들의 실질 단가 노브.
 - 테스트: `lib/__tests__/calculations.test.ts` (vitest, `npm test`) — 마감 방식 분기 + 이중 계산
-  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-25 기준 전체 349케이스).
+  회귀 방지 + calcTotals/calcFromFinalPrice/마진 분배 라운딩 스윕/로스율 (2026-12-25 기준 전체 430케이스).
 
 **✅ RESOLVED (2026-06-12 사용자 확인):** 절곡 단가(`bendingPricePerMmPer3m` 기본 36원)는
 **자재비 + 절곡 가공비 모두 포함.** 함의:
@@ -405,7 +426,7 @@ geometric auto-fill default the user can override**; small consumables
 - **폐기물** uses `wasteTruckCount` (defaults 1). Cost = `wasteDisposalCost × wasteTruckCount` (per truck, 기본 ₩1,000,000).
 - **비계** = `area × days × scaffoldPricePerSqmDay`. area 0 이면 legacy `scaffoldDailyCost × days`.
 - **새 배수구 타공 (drainHole)** scope flag + count stepper. **원가 0(다 마진)이 기본** (2026-06-16 사용자 확인) — `drainHolePrice` 기본 0, 단가 설정 시에만 원가 라인. 청구는 마진/최종가로.
-- **PE폼 (hasPeFoam, 기본 ON)** — 강판 종류 섹션 체크박스. 강판 면적 × `peFoamPricePerSqm`. 견적서 PDF에선 강판 라인에 합산 표시(`mergePeFoamIntoMaterial`), 내부는 별도 라인.
+- **PE폼 (hasPeFoam, 기본 ON)** — 강판 종류 섹션 체크박스. 강판 면적 × `peFoamPricePerSqm`. 견적서 PDF에선 바로 앞의 강판 라인에 합산 표시(`mergePeFoamIntoMaterial` — 강판을 지운 견적이면 제 줄로), 내부는 별도 라인.
 - **단열재 (insulationTypes, multi-select)** — 스티로폼(EPS)/아이소핑크(XPS)/경질우레탄폼(PIR)/열반사단열재/기타. 기타 선택 시 `insulationNote`. 면적 × `insulationPricePerSqm`.
 
 ### Numeric stepper
@@ -486,7 +507,8 @@ Each group has **two modes** — the user toggles per group (+ enabled 체크박
   activeId=null (비파괴, 저장해야 적용). 프리셋 선택 = 서버 activate + 새로고침.
 - **UI 배치 (앱 표준 패턴)**: 불러오기/전환은 상단 바, 저장은 하단 sticky. **매 저장 팝업은 안 함**(안티패턴) —
   대신 저장 버튼이 `저장 · '표준' 갱신` 으로 대상 표시. 저장 옆에 [다른 이름으로]. 활성 프리셋 없으면(공장 기본값
-  상태) 저장 시 이름 입력(선택) 노출. 이름 입력은 하단 sticky 에 인라인.
+  상태) 저장 시 이름 입력(선택) 노출. 이름 입력은 하단 sticky 에 인라인. '다른 이름으로'는 단가 저장 요청에 `newPresetName` 을 실어
+  서버가 이름부터 확인한다 — 못 쓰는 이름이면 지금 단가도 그대로 (2026-12-25).
 - **실수 덮어쓰기 보호 (2026-09-28 사용자 결정: '되돌리기 토스트'):** [저장]이 활성 프리셋을 덮어쓰면 직전 값을
   `PricingPreset.prevSnapshotJson` 에 보관하고, 10초 토스트의 [되돌리기] → PATCH `{ action: "undo", savedAt }` 가 프리셋과
   현재 설정을 모두 이전 값으로 (1단계). 저장 안 한 변경이 있으면 프리셋 전환·페이지 이탈 시 확인.
@@ -509,9 +531,11 @@ Each group has **two modes** — the user toggles per group (+ enabled 체크박
 5. `{ action: "replace", ...allEstimateFields }` — **full edit = 재발행** — `parseEstimateBody` 로 검증, 라인 전체 재생성, 회사·고객·마진 분배 비율·발행일 재스냅샷. Preserves `estimateNumber` and `pdfSentAt`.
    **정한 가격은 그대로 두고 마진이 바뀐다** (2026-12-24 사용자 결정 — `keepPrice`, 아래). 본문에 `marginRate` 가 있을 때만 그 마진율로 (percent).
 6. `{ marginRate }` — set rate (-100% ~ 99%, 범위 밖 400), recompute margin amount / supply / final
+   (6~10 도 저장 전에 `assertMoneyFitsDb` — 21억을 넘으면 500 대신 이유를 알려 준다)
 7. `{ marginAmount }` — set amount, back-derive rate, mode → `'amount'`
 8. `{ supplyPrice }` — **평당가 입력용**: 공급가 지정, 마진은 서버의 현재 원가 기준 역산, mode → `'pyeong'` (클라이언트가 마진 차액을 계산해 보내면 화면이 오래됐을 때 틀렸다). 계산은 `calcFromSupplyPrice` — 번개 견적 생성과 공용
-9. `{ finalPrice }` — back-calc from final, mode → `'finalPrice'` (line items untouched)
+9. `{ finalPrice, vat? }` — back-calc from final, mode → `'finalPrice'` (line items untouched). `vat` 은 되돌리기(`priceBasisBody`)가 보내는
+   그때의 부가세 — 부가세를 끈 견적에서만, 10% 와 1원 이내일 때만 쓴다 (`vatOf`)
 10. `{ vatIncluded }` — toggle: **공급가 유지**, VAT·최종가만 다시 (저장된 vat 가 공급가×10% 와 1원 이내면 그대로 — 껐다 켜도 500만원이 5,000,001원이 되지 않게). marginMode 는 안 바꾼다
    (finalPrice 모드에서 최종가를 고정하면 토글할 때마다 공급가·마진이 10%씩 흔들렸다).
 11. `{ paymentTerms / validityDays / pdfSentAt }` — 타입 검증 후 meta update. **`pdfUrl` 은 받지 않는다** (서버 `/sent-pdf` 만 기록 — 2026-10-01).
@@ -524,6 +548,7 @@ Each group has **two modes** — the user toggles per group (+ enabled 체크박
 - `amount` 모드 → **마진 금액 고정** (2026-09-28).
 - `percent` 모드 → **이 견적의** 마진율 고정 (설정의 기본 마진율이 아니라).
 - replace 로 부가세 포함 여부가 같이 바뀌면 공급가를 지킨다 (action 10 과 같은 규칙).
+- 공급가가 그대로면 저장된 부가세도 1원까지 그대로 (부가세 끔 → 항목 고침 → 켬 = 다시 500만원).
 - 2026-12-24 이전에 평당가로 정한 견적은 DB 에 `'amount'` 로 남아 있어 마진 금액이 고정된다 (구분할 방법이 없음 — 평당가를 한 번 다시 넣으면 바뀜).
 - 라인 변경(1-4)은 **쓰기 전에** 바뀐 합계를 `assertMoneyFitsDb` 로 확인한다 (라인만 저장되고 합계가 실패해 어긋나지 않게).
 - 이 규칙을 '기본 마진율로 되돌리기'로 바꾸지 말 것 — 이전엔 인원 1명만 고쳐도 850만원이 1,056만원이 됐다. 되돌리고 싶을 땐 저장 뒤
@@ -652,8 +677,7 @@ All four are mutually derived: editing one updates the other three. The hero car
   합계를 확인해 넘으면 InputError → 400 (`createEstimate` = 일반·번개 생성, PATCH replace 공용. 이전엔 DB 오류로 500).
 - **미리보기:** `previewQuickEstimate` — 서버와 같은 계산·같은 검증 (평수·예상 원가·마진·공급가·부가세·최종 금액). 서버가 거절할
   입력이면 `{ ok: false, error }` 로 같은 문구를 보여 주고 제출을 막는다 (`QuickNeedsFullFormError` 면 '일반 견적으로 만들기' 링크).
-- **오류 토스트:** `quickErrorMessage` — 401 → 로그인 만료 문구 + [로그인] 버튼(`next` = 번개 견적),
-  404 → 현장 없음, 연결 실패 → 네트워크 문구. 그 밖엔 서버의 한국어 `error`.
+- **오류 토스트:** 다른 폼과 같은 `apiFetch`·`toastError(…, { keepInput: true })` — 로그인이 풀렸으면 새 창에서 로그인해 입력을 남긴다.
 - **마지막 평당가:** 공사 유형별로 이 폰에 기억 — localStorage `roofquote:quick-pyeong:v1:<userId>` (`{ roof: 350000, … }`),
   생성 성공 시 저장, 유형을 고를 때 채움 (평당가를 직접 친 뒤엔 안 덮음). 저장소가 막혀도 폼은 그대로.
 - **나중에 '입력값 수정'** = 일반 견적과 같은 replace — 저장된 입력이 폼에 열리고, 저장해도 **평당가는 그대로**
@@ -698,7 +722,7 @@ All four are mutually derived: editing one updates the other three. The hero car
   - **simple** (`groupForSimple()`) — flat list of buckets (자재 및 마감 일체 / 시공비 (현장 관리 포함) / 장비 및 운송 / 철거 및 폐기 / 현장 경비). **이윤은 심플에선 별도 표시 안 하고 시공비에 녹임** (2026-06-16 — 5줄 요약에서 이윤 줄이 튀면 거부감). 상세는 이윤 줄 유지. 빈 버킷은 자동 생략.
   - **detailed** (`groupForDetailed()`) — table with group subheaders: **자재공사 → 노무비 → 기타경비** (Korean industry-standard 3-category structure). Material items shown individually with 품명 / 규격 / 수량 / 금액 columns. Labor + meals + lodging rolled into one "인건비 (기공·조공)" line under 노무비. 아래 공급가액 (+ 부가세) 행.
 - **최종 견적 금액** card (`#f5f7fa` background): single line "최종 견적 금액 · 부가세 포함/별도" + amount on right.
-- **결제 조건**: `parsePaymentStages()` parses the free-text paymentTerms into structured stages (e.g. "계약금 30% · 계약 시 / 잔금 70% · 완공 시"). When 2+ stages parsed, renders as side-by-side cards with derived amount + percent. Otherwise plain text fallback. Bank account (`bankAccountSnapshot`) appears below.
+- **결제 조건**: `parsePaymentStages()` parses the free-text paymentTerms into structured stages (e.g. "계약금 30% · 계약 시 / 잔금 70% · 완공 시"). When 2+ stages parsed **and they add up to 100%**, renders as side-by-side cards with derived amount + percent. Otherwise plain text fallback (합이 100% 가 아니면 마지막 카드 금액이 적힌 % 와 어긋났다). Bank account (`bankAccountSnapshot`) appears below.
 - **안내 + 서명**: numbered list of `noticeTextSnapshot` lines. Bottom-right: company name + 42px seal circle. 안내·서명 블록은 `wrap={false}` (페이지 경계에서 도장만 떨어지지 않게).
 
 ### Seal image upload
@@ -709,9 +733,12 @@ All four are mutually derived: editing one updates the other three. The hero car
 
 ### Estimate number auto-generation
 - API: `POST /api/sites/[id]/estimates` assigns `YYYY-NNN` (3-digit pad, **KST 연도**). Scoped via `site: { userId }`.
-- Formula (2026-09-28): `seq = max(estimateNumberStart, 올해 이 사용자의 최대 번호 + 1)` — 이전 '개수 + 시작값'은 견적을 지우면 번호가 중복됐다.
+- Formula: `seq = max(estimateNumberStart, 올해 마지막으로 내준 번호 + 1)`, 지금 있는 견적의 번호는 건너뛴다. '마지막으로 내준 번호' =
+  `PricingSettings.lastEstimateNumber` (2026-12-25 — 견적만 보면 가장 최근 견적을 지운 뒤 다음 고객이 같은 번호를 받았다), 비어 있으면 지금 있는 견적 중 최대.
+  설정 행을 잠근 트랜잭션 안에서 정하고 견적까지 만든다 (동시에 만들어도 겹치지 않음). `lastEstimateNumber` 는 서버만 쓴다 —
+  기존 계정은 마이그레이션이 채웠고, 시작값을 **낮춰** 저장하면 옛 시작값보다 작은 번호부터 다시 잇는다 (`numberBeforeStart` —
+  잘못 넣은 1000 을 고칠 수 있게. 1000 으로 만든 견적을 지우기 전이어도 된다).
 - **Not reset on Jan 1** — user must manually set `estimateNumberStart` back to 1 if they want to restart numbering each year. (Auto-reset is a possible v0.1 add if anyone asks.)
-- Low race-condition risk for v0 single-user-per-account app. Could add a unique constraint + retry later if it becomes an issue.
 - Stored in `Estimate.estimateNumber` (snapshot — does not regenerate on edit).
 
 ### 공사 일정 field
@@ -740,6 +767,11 @@ All four are mutually derived: editing one updates the other three. The hero car
 - **react-pdf fonts must be full-coverage TTF/OTF, not Google Fonts chunks.** A URL like `fonts.gstatic.com/s/notosanskr/v36/...woff2` is a *subset* covering ~100 codepoints — render any Hangul outside the subset and react-pdf v4 will misbehave. Use a self-contained font. We use **Pretendard OTF** v1.3.9 **bundled in the repo** at `assets/fonts/Pretendard-{Regular,Bold}.otf` (SIL OFL 1.1, `assets/fonts/LICENSE`), read by file path (`pretendardSrc()` in EstimatePDF.tsx) and shipped to the Vercel function via `next.config.ts` `outputFileTracingIncludes` (`/api/estimates/*/pdf`). If the file is missing at runtime it logs `[PDF] bundled font missing` and falls back to the same version on jsdelivr. Note the **`.otf`** extension — upstream does NOT ship static `.ttf` files. Always wrap `Font.register` in try/catch and call `Font.registerHyphenationCallback((w) => [w])` to disable hyphenation (its default also returns null for unknown chars and contributes to the same crash class).
 - **Never put `"use client"` on a component that's only imported by a server route.** `components/EstimatePDF.tsx` is rendered by the server-side PDF route through react-pdf's reconciler. With `"use client"`, Next.js replaces the export with a client-reference proxy when imported in a server module — the proxy doesn't execute the function during reconciliation, so the `<Document>` host node never appears, `container.document` stays null, and react-pdf throws `Cannot read properties of null (reading 'props')` at `react-pdf.js:139`. Same applies to any component that's only ever called from a route handler / server action / RSC.
 - ~~PDF 폰트는 매 콜드스타트에 jsdelivr 에서 받는다~~ ✅ 해결 (2026-09-30) — 저장소 포함 + 추적 포함. `pdf-render.test.ts` 가 네트워크를 막고 렌더해서 CDN 의존이 되살아나면 실패한다. 새 서버 전용 파일을 fs 로 읽게 되면 같은 방식으로 `outputFileTracingIncludes` 에 추가할 것.
+- **한자·☎·이모지 (2026-12-25):** Pretendard 에는 한자가 없어 고객명에 있으면 글자가 깨져 겹쳤다. PDF 라우트가 `preparePdfText()` 로 모든 문자열을
+  정리한다 — 한자·기호는 보조 글꼴 `assets/fonts/NotoSansKR-Hanja-{Regular,Bold}.otf`(Pretendard 에 **없는** BMP 글자만 뽑은 Noto Sans KR),
+  두 글꼴에 다 없으면 비슷한 글자로(`LOOKALIKE`, 그다음 NFKC — 한글 자판의 `∼` 를 그냥 빼면 '3∼5일' 이 '35일' 이 된다), 드문 한자·외국
+  글자는 □ 로, 이모지는 빼고 그 자리를 띄운다. BMP 밖 글자는 글꼴에 있어도 react-pdf 가 못 그린다. 보조 글꼴은 그런 글자가 있는 견적서에만 붙는다. PDF 에 새 글자 칸을 더할 때 estimate·site·lineItems 의 문자열이면 저절로 정리되고,
+  다른 데서 가져오면 직접 정리할 것.
 - **react-pdf and `: null` JSX conditionals.** Patterns like `{cond ? <X/> : null}` inside a `<View>` can occasionally cause the same "null props" crash because react-pdf's children flattener doesn't strip `null` as cleanly as React DOM does. Prefer building child arrays via `.filter(Boolean).map(...)` or `.flatMap(...)` when conditionally including elements. `{cond && <X/>}` (without the `: null`) is also OK because react-pdf strips `false`.
 
 ## 우선순위 백로그 (2026-06-12 — 외부 감사 반영, 순서 고정)

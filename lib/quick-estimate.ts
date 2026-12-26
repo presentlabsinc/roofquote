@@ -16,7 +16,7 @@ import {
   assertMoneyFitsDb, computeEstimate, DB_INT_MAX, InputError, MAX_AREA_M2, MAX_WORK_DAYS, MIN_AREA_M2,
   parseEstimateBody, type EstimateInput,
 } from "./estimate-input";
-import { koreanOr, SESSION_EXPIRED, SITE_NOT_FOUND } from "./messages";
+import { SITE_NOT_FOUND } from "./messages";
 import { CONSTRUCTION_TYPES, type ConstructionType } from "./types";
 
 /** 시공면적 범위 — parseEstimateBody 와 같은 상수. 실제 상한은 설정에 따라 더 작을 수 있다 (quickMaxAreaM2). */
@@ -25,10 +25,8 @@ export const QUICK_MAX_AREA_M2 = MAX_AREA_M2;
 /** 평당가 상한 (오타 방지 — 1,000만 원/평). */
 export const QUICK_MAX_PYEONG_PRICE = 10_000_000;
 
-export { NETWORK_ERROR as QUICK_NETWORK_ERROR } from "./messages";
 export const QUICK_SITE_NOT_FOUND = SITE_NOT_FOUND;
-export const QUICK_SESSION_EXPIRED = SESSION_EXPIRED;
-const QUICK_FAILED = "번개 견적을 만들지 못했습니다";
+export const QUICK_FAILED = "번개 견적을 만들지 못했습니다";
 
 /**
  * 번개 견적으로는 만들 수 없고 일반 견적 폼에서는 만들 수 있는 경우 (면적이 커서 작업 일수 자동값이 한도를 넘음,
@@ -175,14 +173,4 @@ export function previewQuickEstimate(
     if (e instanceof InputError) return { ok: false, error: e.message, suggestFullForm: e instanceof QuickNeedsFullFormError };
     throw e;
   }
-}
-
-/**
- * 생성 요청 실패 → 토스트 문구 (한국어). 401·404 는 상태로 고정 문구를 쓰고, 그 밖엔 서버의 한국어 { error }
- * (없거나 영문이면 기본 문구).
- */
-export function quickErrorMessage(status: number, serverError: unknown): string {
-  if (status === 401) return QUICK_SESSION_EXPIRED;
-  if (status === 404) return QUICK_SITE_NOT_FOUND;
-  return koreanOr(serverError, QUICK_FAILED);
 }

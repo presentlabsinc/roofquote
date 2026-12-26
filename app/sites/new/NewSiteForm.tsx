@@ -9,11 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Camera, X, User, MapPin } from "lucide-react";
 import type { PhotoItem } from "@/lib/types";
 import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
+import { newRequestId } from "@/lib/request-id";
+import { siteTextProblem } from "@/lib/site-input";
 import { uploadPhotosSequentially } from "@/lib/upload-photo";
+import { useMountedRef } from "@/lib/use-mounted";
 
 export function NewSiteForm() {
   const router = useRouter();
+  const mounted = useMountedRef();
   const [saving, setSaving] = useState(false);
+  const [requestId] = useState(newRequestId); // 응답이 끊겨 다시 눌러도 현장이 하나만 생긴다
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [siteAddress, setSiteAddress] = useState("");
@@ -45,15 +50,17 @@ export function NewSiteForm() {
   async function handleSubmit() {
     if (!customerName.trim()) { toast.error("고객명을 입력해 주세요"); return; }
     if (!siteAddress.trim()) { toast.error("현장 주소를 입력해 주세요"); return; }
+    const body = { customerName, customerPhone: customerPhone || null, siteAddress, photos, generalMemo: generalMemo || null };
+    const problem = siteTextProblem(body);
+    if (problem) { toast.error(problem); return; }
     setSaving(true);
     try {
-      const res = await apiFetch("/api/sites", jsonInit("POST", {
-        customerName, customerPhone: customerPhone || null, siteAddress, photos, generalMemo: generalMemo || null,
-      }), "등록에 실패했습니다");
+      const res = await apiFetch("/api/sites", jsonInit("POST", { requestId, ...body }), "등록에 실패했습니다");
       const site = await res.json();
       toast.success("등록되었습니다");
       // 성공 시 saving 유지 — 화면 전환 전 재클릭으로 현장이 중복 생성되지 않게.
-      router.push(`/sites/${site.id}`);
+      if (mounted.current) router.push(`/sites/${site.id}`);
+      router.refresh(); // 현장 목록이 라우터 캐시의 옛 목록으로 보이지 않게
     } catch (e) {
       toastError(e, "등록에 실패했습니다", { keepInput: true });
       setSaving(false);

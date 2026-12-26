@@ -7,7 +7,7 @@ export const SETTING_LABELS: Record<string, string> = {
   sealImageUrl: "직인 이미지",
   bankAccount: "입금 계좌",
   noticeText: "안내 문구",
-  materialPricePerSqm: "단가 미정 자재 ㎡당",
+  materialPricePerSqm: "템바징크 ㎡당 단가",
   accessoryRate: "부자재 비율",
   materialPriceSlatePerM: "S골 / 슬레이트 단가",
   materialPriceV250PerM: "V250 강판 단가",
@@ -90,6 +90,7 @@ export const SETTING_LABELS: Record<string, string> = {
   marginLaborRatio: "마진 분배 (인건비)",
   marginProfitRatio: "마진 분배 (이윤)",
   estimateNumberStart: "견적 번호 시작값",
+  lastEstimateNumber: "마지막 견적 번호",
   activePresetId: "프리셋",
 };
 

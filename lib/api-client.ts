@@ -39,9 +39,26 @@ export function jsonInit(method: "POST" | "PATCH", body: unknown): RequestInit {
 /**
  * 실패 토스트. 로그인이 만료됐으면 [로그인] 단추를 붙인다 — 로그인하면 이 화면으로 돌아온다.
  * `keepInput`: 화면을 떠나면 입력이 사라지는 곳(초안 저장이 없는 폼) — 로그인을 새 창에서 열어 입력을 남긴다.
+ * `retry`: 토스트 단추로 시작한 일(되돌리기) — 연결·로그인·서버 문제로 실패하면 그 단추를 다시 띄운다. 토스트가 사라지면
+ * 다시 할 길이 없다. 다시 눌러도 같은 이유로 거절될 실패(4xx)에는 붙이지 않는다.
  */
-export function toastError(e: unknown, fallback: string, { keepInput = false, description }: { keepInput?: boolean; description?: string } = {}): void {
+export function toastError(e: unknown, fallback: string, { keepInput = false, description, retry }: {
+  keepInput?: boolean; description?: string; retry?: { label: string; onClick: () => void };
+} = {}): void {
   const status = e instanceof ApiError ? e.status : null;
+  if (retry && (status === null || status === 0 || status === 401 || status >= 500)) {
+    // id 를 붙이지 않는다 — sonner 가 누른 토스트를 치우며 같은 id 의 새 토스트까지 치운다 (lib/price-toast).
+    toast.error(status === 401 ? "로그인이 만료되었습니다 — 새 창에서 로그인하고 돌아와 다시 눌러 주세요" : koreanOr(e instanceof Error ? e.message : null, fallback), {
+      description,
+      duration: 30_000,
+      action: retry,
+      // sonner 는 단추를 누른 토스트를 치운다 — 로그인하고 돌아와 누를 [되돌리기]를 새 토스트로 다시 띄운다.
+      ...(status === 401
+        ? { cancel: { label: "로그인", onClick: () => { openLogin(true); toastError(e, fallback, { description, retry }); } } }
+        : {}),
+    });
+    return;
+  }
   if (status === 401) {
     toast.error(keepInput ? "로그인이 만료되었습니다 — 새 창에서 로그인하고 돌아와 다시 눌러 주세요" : SESSION_EXPIRED, {
       id: "session-expired", // 사진 여러 장이 한꺼번에 실패해도 하나만

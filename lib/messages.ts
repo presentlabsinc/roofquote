@@ -14,6 +14,14 @@ export const PRESET_CHANGED_LOAD = "그사이 단가표가 바뀌어 불러오�
 /** 저장한 뒤 다른 화면에서 단가를 또 저장했는데, 앞 저장의 [되돌리기]를 누를 때 (code: settings_stale). */
 export const UNDO_OUTDATED = "그 뒤에 단가가 또 저장되어 되돌리지 않았습니다 — 새로고침하면 지금 단가가 보입니다";
 
+/** 되돌리기가 이미 끝났을 때 — 서버는 되돌렸는데 응답이 끊겨 다시 누른 경우가 대부분이다 (code: settings_stale). */
+export const UNDO_DONE = "되돌릴 저장이 없습니다. 이미 되돌렸을 수 있어요 — 새로고침하면 지금 단가가 보입니다";
+export const TOO_MANY_PHOTOS = "사진은 현장당 100장까지 저장할 수 있습니다";
+
+/** 화면은 % 로 받는다 — 0.99 같은 내부 값을 보여 주지 않는다. */
+export const MARGIN_RATE_RANGE = "마진율은 -100% ~ 99% 사이로 입력해 주세요";
+export const LOSS_RATE_RANGE = "로스율은 0% ~ 100% 사이로 입력해 주세요";
+
 /** 한국어 문구면 그대로, 아니면(브라우저·라이브러리의 영문 오류, 빈 값) `fallback`. */
 export function koreanOr(text: unknown, fallback: string): string {
   return typeof text === "string" && /[가-힣]/.test(text) ? text : fallback;

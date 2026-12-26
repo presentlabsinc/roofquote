@@ -1,4 +1,6 @@
 import { Prisma } from "@prisma/client";
+import { formatBizNo, formatPhone } from "./company";
+import { LOSS_RATE_RANGE } from "./messages";
 import { settingLabel } from "./settings-labels";
 
 /**
@@ -15,7 +17,7 @@ import { settingLabel } from "./settings-labels";
 
 export class SettingsInputError extends Error {}
 
-const WRITE_FORBIDDEN = new Set(["id", "userId", "updatedAt", "createdAt", "baselineData"]);
+const WRITE_FORBIDDEN = new Set(["id", "userId", "updatedAt", "createdAt", "baselineData", "lastEstimateNumber"]);
 const MAX_NUMBER = 100_000_000_000;
 
 /** {key: number ≥ 0} 형태여야 하는 JSON 맵. */
@@ -47,6 +49,7 @@ function cleanNumericMap(name: string, v: unknown): Record<string, number> {
   for (const [k, raw] of Object.entries(v as Record<string, unknown>).slice(0, 500)) {
     const n = typeof raw === "number" ? raw : Number(raw);
     if (!Number.isFinite(n) || n < 0 || n > MAX_NUMBER) continue; // 잘못된 항목은 버림 (= 공장 기본)
+    if (name === "roofShapeLossRates" && n > 1) throw new SettingsInputError(`지붕 형태별 ${LOSS_RATE_RANGE}`);
     out[k.slice(0, 100)] = n;
   }
   return out;
@@ -91,6 +94,9 @@ export function sanitizeSettingsData(raw: unknown, opts: { lenient?: boolean; al
     if (!meta) continue; // 모르는 키 (구 컬럼 포함) → 버림
     try {
       out[key] = coerce(key, meta, value);
+      // 가운데를 고치고 바로 저장하면 입력칸이 아직 정리 전이다 (칸을 나갈 때 정리)
+      if (key === "companyPhone" && out[key]) out[key] = formatPhone(out[key] as string).trim();
+      if (key === "businessRegistrationNumber" && out[key]) out[key] = formatBizNo(out[key] as string).trim();
     } catch (e) {
       if (opts.lenient) continue;
       throw e;
@@ -132,6 +138,8 @@ function coerce(key: string, meta: FieldMeta, value: unknown): unknown {
       if (!Number.isFinite(n)) throw new SettingsInputError(`${settingLabel(key)} 값이 숫자가 아닙니다`);
       if (key === "defaultMarginRate") {
         if (n < -1 || n > 0.99) throw new SettingsInputError("기본 마진율은 99% 이하여야 합니다");
+      } else if (key === "defaultLossRate") {
+        if (n < 0 || n > 1) throw new SettingsInputError(`기본 ${LOSS_RATE_RANGE}`);
       } else if (n < 0 || n > MAX_NUMBER) {
         throw new SettingsInputError(`${settingLabel(key)} 값이 범위를 벗어났습니다`);
       }

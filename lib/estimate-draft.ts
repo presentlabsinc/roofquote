@@ -25,6 +25,10 @@ export interface EstimateDraft {
   baseUpdatedAt: string | null;
   /** 폼이 제출하는 객체 그대로. */
   payload: Record<string, unknown>;
+  /** 새 견적: 제출을 보낸 적이 있으면 그 요청 번호 (= 만들어질 견적의 id). 이어서 쓴 폼도 이 번호로 보내야 견적이 두 개가 안 된다. */
+  submittedAs?: string;
+  /** 지금 내용이 보낸 그대로다. 그 뒤 고쳤거나 고쳐서 다시 보냈으면 없다 — 서버에 어느 쪽이 있는지 모른다. */
+  asSent?: true;
 }
 
 export interface DraftOpts {
@@ -65,7 +69,11 @@ function parseDraft(raw: string, now: number): EstimateDraft | null {
   if (!Number.isFinite(t) || now - t > DRAFT_MAX_AGE_MS) return null;
   const base = d.baseUpdatedAt ?? null;
   if (base !== null && typeof base !== "string") return null;
-  return { v: DRAFT_VERSION, savedAt: d.savedAt, baseUpdatedAt: base, payload: d.payload };
+  return {
+    v: DRAFT_VERSION, savedAt: d.savedAt, baseUpdatedAt: base, payload: d.payload,
+    ...(typeof d.submittedAs === "string" ? { submittedAs: d.submittedAs } : {}),
+    ...(d.asSent === true ? { asSent: true as const } : {}),
+  };
 }
 
 export type DraftRead =
@@ -99,7 +107,7 @@ export function loadDraft(key: string, opts?: DraftOpts): EstimateDraft | null {
 /** 저장. 실패(용량 초과 등)하면 오래된 초안을 치우고 한 번 더 시도, 그래도 안 되면 false. */
 export function saveDraft(
   key: string,
-  data: { payload: object; baseUpdatedAt: string | null },
+  data: { payload: object } & Pick<EstimateDraft, "baseUpdatedAt" | "submittedAs" | "asSent">,
   opts?: DraftOpts,
 ): boolean {
   const s = getStorage(opts);
@@ -109,6 +117,8 @@ export function saveDraft(
     savedAt: new Date(opts?.now ?? Date.now()).toISOString(),
     baseUpdatedAt: data.baseUpdatedAt,
     payload: data.payload as Record<string, unknown>,
+    submittedAs: data.submittedAs, // undefined 면 JSON 에 안 남는다
+    asSent: data.asSent,
   };
   let json: string;
   try {
@@ -205,18 +215,22 @@ export type DraftOffer =
   | { status: "none" }
   /**
    * 지울 초안. baseChanged = 수정 모드에서 그 사이 견적이 저장·변경됨 (사용자에게 알림).
+   * alreadyMade = 제출한 견적이 이미 만들어져 있음 (응답만 끊겼다 — 이어서 쓰면 같은 견적이 두 개가 된다).
    * savedAt = 읽은 초안의 저장 시각 (깨진 초안은 null) — clearDraftIfUnchanged 로 그 초안만 지운다.
    */
-  | { status: "discard"; baseChanged: boolean; savedAt: string | null }
+  | { status: "discard"; baseChanged: boolean; savedAt: string | null; alreadyMade?: true }
   | { status: "offer"; draft: EstimateDraft; initial: EstimateFormInitial };
 
-/** 폼을 열 때 초안을 이어서 쓸지 물을지 결정한다. */
-export function resolveDraftOffer(read: DraftRead, baseUpdatedAt: string | null): DraftOffer {
+/** 폼을 열 때 초안을 이어서 쓸지 물을지 결정한다. `madeIds` = 이 현장에 있는 견적 id. */
+export function resolveDraftOffer(read: DraftRead, baseUpdatedAt: string | null, madeIds: string[] = []): DraftOffer {
   if (read.status === "none") return { status: "none" };
   if (read.status === "invalid") return { status: "discard", baseChanged: false, savedAt: null };
   const { draft } = read;
   if (draft.baseUpdatedAt !== baseUpdatedAt) {
     return { status: "discard", baseChanged: baseUpdatedAt !== null, savedAt: draft.savedAt };
+  }
+  if (draft.asSent && draft.submittedAs && madeIds.includes(draft.submittedAs)) {
+    return { status: "discard", baseChanged: false, savedAt: draft.savedAt, alreadyMade: true };
   }
   const initial = draftPayloadToInitial(draft.payload);
   if (!initial) return { status: "discard", baseChanged: false, savedAt: draft.savedAt };
@@ -231,6 +245,8 @@ export interface DraftTarget {
   baseUpdatedAt: string | null;
   /** 초안에서 복원해 연 폼인지. */
   fromDraft: boolean;
+  /** 복원한 초안의 요청 번호 (`EstimateDraft.submittedAs`). */
+  submittedAs?: string;
   /**
    * 배너가 아직 '이어서 쓸지' 묻고 있는 이전 초안이 있으면 그 처리 함수 (답했거나 없으면 null).
    * 같은 키를 덮어쓰기 직전에 부른다 — 배너를 닫고 '되돌리기'를 띄워, 묻는 중인 초안이 말없이 사라지지 않게.
@@ -250,6 +266,10 @@ export class DraftAutosaver {
   private lastSaved: string | null = null;
   private dirty = false;
   private done = false;
+  private submittedAs: string | undefined;
+  private firstSent: string | null = null;
+  /** 같은 요청 번호로 서로 다른 내용을 보냈다 (복원한 폼은 앞서 무엇을 보냈는지 몰라 그렇다고 본다). */
+  private sentVaried: boolean;
 
   constructor(
     /** 폼을 열었을 때의 payload (JSON 직렬화). */
@@ -258,6 +278,8 @@ export class DraftAutosaver {
     private readonly opts?: DraftOpts,
   ) {
     this.latest = baseline;
+    this.submittedAs = target.submittedAs;
+    this.sentVaried = target.submittedAs !== undefined;
   }
 
   /** 렌더마다 최신 payload 를 알린다. 저장을 예약해야 하면 true. */
@@ -269,8 +291,24 @@ export class DraftAutosaver {
     return true;
   }
 
+  /**
+   * 새 견적 제출 직전 — 어떤 요청으로 나갔는지 초안에 남긴다. 저장은 됐는데 응답이 끊긴 채 폼을 다시 열면 그 초안은
+   * 이어서 쓸지 묻지 않는다. 고쳐서 다시 보냈으면 묻는다 — 서버엔 고치기 전 것만 있을 수 있어서, 고친 내용을
+   * '이미 저장됨'으로 지우지 않는다. 배너가 이전 초안을 묻는 중이면 그 초안을 덮지 않게 건너뛴다.
+   */
+  submitting(requestId: string | null): void {
+    if (!requestId || this.done) return;
+    this.submittedAs = requestId;
+    this.firstSent ??= this.latest;
+    this.sentVaried ||= this.firstSent !== this.latest;
+    if (this.target.offerRef?.current) return;
+    this.dirty = true;
+    this.lastSaved = null;
+    this.persist(!this.sentVaried);
+  }
+
   /** 대기 중인 변경을 저장한다 (디바운스 만료·앱 전환·화면 이동). */
-  persist(): void {
+  persist(asSent = false): void {
     const { key, baseUpdatedAt, fromDraft, offerRef } = this.target;
     if (this.done || !this.dirty || this.latest === this.lastSaved) return;
     if (this.latest === this.baseline && !fromDraft) {
@@ -287,7 +325,8 @@ export class DraftAutosaver {
     if (!draftPayloadToInitial(payload)) return;
     const onReplaceOffered = offerRef?.current;
     if (onReplaceOffered) onReplaceOffered();
-    if (saveDraft(key, { payload, baseUpdatedAt }, this.opts)) this.lastSaved = this.latest;
+    const data = { payload, baseUpdatedAt, submittedAs: this.submittedAs, asSent: asSent || undefined };
+    if (saveDraft(key, data, this.opts)) this.lastSaved = this.latest;
   }
 
   /**
@@ -303,7 +342,7 @@ export class DraftAutosaver {
     } catch {
       return;
     }
-    if (draftPayloadToInitial(payload) && saveDraft(key, { payload, baseUpdatedAt }, this.opts)) {
+    if (draftPayloadToInitial(payload) && saveDraft(key, { payload, baseUpdatedAt, submittedAs: this.submittedAs }, this.opts)) {
       this.lastSaved = this.baseline;
     }
   }

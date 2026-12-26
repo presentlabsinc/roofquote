@@ -12,10 +12,11 @@ import type { PricingSettings } from "@prisma/client";
 import { MATERIAL_EFFECTIVE_WIDTH_MM, ROOF_SHAPES, type MaterialType } from "@/lib/types";
 import { convertMPriceToSqmPrice, lossRateForRoofShape } from "@/lib/calculations";
 import { CATALOG_CATEGORIES, DEFAULT_CATALOG, defaultGroupModes, groupCatalog } from "@/lib/catalog";
-import { cleanCompanyName, formatPhone, isCompanyNameFilled } from "@/lib/company";
+import { cleanCompanyName, formatBizNo, formatPhone, formatWhileTyping, isCompanyNameFilled } from "@/lib/company";
 import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "@/lib/defaults";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
 import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
+import { newPresetNameProblem } from "@/lib/preset-name";
 import { changedEntries, rebaseEntries } from "@/lib/settings-diff";
 import { uploadSeal } from "@/lib/upload-photo";
 
@@ -125,14 +126,6 @@ function snapshotOf(row: PricingSettings | null): FormSnapshot {
   return { values, maps };
 }
 
-/** 사업자등록번호 자동 포맷 — xxx-xx-xxxxx (3-2-5, 총 10자리). */
-function formatBizNo(v: string): string {
-  const d = v.replace(/\D/g, "").slice(0, 10);
-  if (d.length <= 3) return d;
-  if (d.length <= 5) return `${d.slice(0, 3)}-${d.slice(3)}`;
-  return `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5, 10)}`;
-}
-
 type FieldDef = { key: keyof typeof DEFAULTS; label: string; unit?: string; step?: number; pct?: boolean };
 
 /**
@@ -214,7 +207,7 @@ const FIELDS: { section: string; emoji: string; tier: Tier; items: FieldDef[] }[
     emoji: "🧱",
     tier: "price",
     items: [
-      { key: "materialPricePerSqm", label: "템바징크 등 m당 단가 미정 자재 (㎡당)", unit: "원" },
+      { key: "materialPricePerSqm", label: "템바징크 (㎡당 — m당 단가가 0일 때)", unit: "원" },
       { key: "insulationPricePerSqm", label: "기타 단열재 (㎡당)", unit: "원" },
     ],
   },
@@ -374,9 +367,9 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
    * **바꾼 칸만** 라이브 PricingSettings 에 저장하고, 화면을 서버 값으로 맞춘다 (lib/settings-diff). 전부 보내면
    * 먼저 열어 둔 화면이 다른 화면에서 바꾼 단가를 옛 값으로 되돌린다. 서버의 활성 프리셋과, 다른 화면에서 바뀐 값이
    * 있으면 그 안내(`note`)를 돌려준다 — 화면의 숫자가 바뀌고 단가표에도 그 값이 담기므로 꼭 알린다.
-   * 실패 시 서버 메시지를 담아 throw.
+   * 실패 시 서버 메시지를 담아 throw. `newPresetName` 이 못 쓰는 이름이면 서버가 단가도 저장하지 않는다.
    */
-  async function saveLive(): Promise<{ presetId: string | null; note?: string }> {
+  async function saveLive(newPresetName?: string): Promise<{ presetId: string | null; note?: string }> {
     const sent = current;
     // 공장 기본값을 불러왔으면 단가 전부 — 이 화면이 모르는 새 다른 화면에서 바뀐 단가까지 공장값으로.
     const factoryPricing = factoryLoaded
@@ -386,6 +379,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
       ...changedValues,
       ...factoryPricing,
       basePresetId: serverPresetId,
+      ...(newPresetName !== undefined ? { newPresetName } : {}),
       // 활성 프리셋이 없는 상태(공장 기본값을 불러온 경우 포함)로 저장하면 서버의 활성 프리셋도
       // 해제한다 — 안 그러면 다음 [저장]이 예전 활성 프리셋을 공장값으로 조용히 덮어썼다.
       ...(activeId === null ? { activePresetId: null } : {}),
@@ -418,13 +412,23 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     return { presetId: row.activePresetId, note: count > 0 ? `다른 화면에서 바꾼 값 ${count}개도 화면에 반영했습니다` : undefined };
   }
 
+  /**
+   * 서버 값으로 폼을 다시 초기화 (useState 초기화는 열릴 때 한 번이라 전체 새로고침). 토스트 단추나 느린 응답으로 불릴 땐 이미
+   * 다른 화면일 수 있다 — 거기서 새로고침하면 적던 새 현장이 사라지므로 라우터 캐시만 갱신한다.
+   */
+  function reloadSettings() {
+    if (window.location.pathname !== "/settings") { router.refresh(); return; }
+    leavingRef.current = true; // 이탈 경고 방지
+    window.location.reload();
+  }
+
   /** 저장 실패 안내 — 오래된 화면이라 거절된 경우엔 [새로고침] (홈 화면 앱에는 새로고침 단추가 없다). */
   function saveFailed(e: unknown, fallback: string, note?: string) {
     if (!(e instanceof ApiError) || e.code !== "settings_stale") return toastError(e, fallback, { keepInput: true, description: note });
     toast.error(e.message, {
       description: note,
       duration: 20_000,
-      action: { label: "새로고침", onClick: () => { leavingRef.current = true; window.location.reload(); } },
+      action: { label: "새로고침", onClick: reloadSettings },
     });
   }
 
@@ -433,12 +437,12 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     try {
       await apiFetch(`/api/presets/${presetId}`, jsonInit("PATCH", { action: "undo", savedAt }), "되돌리기에 실패했습니다");
     } catch (e) {
-      saveFailed(e, "되돌리기에 실패했습니다");
+      if (e instanceof ApiError && e.code === "settings_stale") saveFailed(e, "되돌리기에 실패했습니다");
+      else toastError(e, "되돌리기에 실패했습니다", { retry: { label: "되돌리기", onClick: () => { void undoOverwrite(presetId, name, savedAt); } } });
       return;
     }
     toast.success(name ? `'${name}' 저장 전 값으로 되돌렸습니다` : "저장 전 값으로 되돌렸습니다");
-    leavingRef.current = true;
-    window.location.reload();
+    reloadSettings();
   }
 
   /** 회사명이 비었으면 그 칸으로 데려간다 — 긴 화면 아래에서 [저장]을 누르면 어디를 고칠지 안 보였다. */
@@ -486,12 +490,13 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
   /** 이름 확정 — 먼저 저장하고 새 프리셋 생성. 첫 저장 뒤 이름 칸이 떠 있는 사이 고친 단가도 같이 들어간다. */
   async function confirmPresetName() {
     const name = nameInput.trim();
-    if (!name) { toast.error("이름을 입력해 주세요."); return; }
+    const problem = newPresetNameProblem(name, presetList);
+    if (problem) { toast.error(problem); return; }
     if (companyNameMissing()) return;
     setSaving(true);
     let note: string | undefined;
     try {
-      const saved = await saveLive();
+      const saved = await saveLive(name);
       note = saved.note;
       const res = await apiFetch("/api/presets", jsonInit("POST", { name, basePresetId: saved.presetId }), "프리셋 저장에 실패했습니다");
       const preset = await res.json();
@@ -516,9 +521,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
     setSaving(true);
     try {
       await apiFetch(`/api/presets/${id}`, jsonInit("PATCH", { action: "activate", basePresetId: serverPresetId }), "불러오기에 실패했습니다");
-      // 새 값으로 폼을 다시 초기화하려면 전체 새로고침이 가장 확실 (useState 초기화는 mount 시 1회).
-      leavingRef.current = true; // 새로고침 직전 이탈 경고 방지
-      window.location.reload();
+      reloadSettings();
     } catch (e) {
       saveFailed(e, "불러오기에 실패했습니다");
       setSaving(false);
@@ -705,11 +708,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
 
                 // 문자열 필드(회사명·연락처·주소·사업자번호·계좌)는 값이 길어 잘리므로
                 // 라벨 위 + 전폭 입력으로 스택. 전화·사업자번호는 입력 중 자동 포맷.
-                const onStrChange = (raw: string) => {
-                  if (key === "companyPhone") setField(key, formatPhone(raw));
-                  else if (key === "businessRegistrationNumber") setField(key, formatBizNo(raw));
-                  else setField(key as "companyName", raw);
-                };
+                const format = key === "companyPhone" ? formatPhone : key === "businessRegistrationNumber" ? formatBizNo : (raw: string) => raw;
                 const strPlaceholder = key === "companyPhone" ? "010-1234-5678"
                   : key === "businessRegistrationNumber" ? "123-45-67890"
                   : key === "bankAccount" ? "신한 110-123-456789 (예금주)"
@@ -723,10 +722,11 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                       <Input
                         id={`setting-${key}`}
                         type="text"
-                        inputMode={key === "companyPhone" || key === "businessRegistrationNumber" ? "numeric" : "text"}
+                        inputMode={key === "companyPhone" ? "tel" : key === "businessRegistrationNumber" ? "numeric" : "text"}
                         value={displayVal}
                         placeholder={strPlaceholder}
-                        onChange={(e) => onStrChange(e.target.value)}
+                        onChange={(e) => setField(key as "companyName", formatWhileTyping(e.target, format))}
+                        onBlur={(e) => { const tidy = format(e.target.value); if (tidy !== displayVal) setField(key as "companyName", tidy); }}
                         className="h-11 w-full font-medium text-foreground border-border/60 rounded-xl"
                       />
                     </div>
@@ -976,7 +976,7 @@ function SteelSheetPricingCard({
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-sm font-medium text-foreground">{label}</span>
                 <span className="text-[11px] font-semibold text-primary tabular-nums">
-                  {sqm > 0 ? `→ ㎡당 ${sqm.toLocaleString("ko-KR")}원` : "단가 입력 필요"}
+                  {sqm > 0 ? `→ ㎡당 ${sqm.toLocaleString("ko-KR")}원` : type === "tambour" ? "템바징크 ㎡당 단가로 계산" : "0원으로 계산"}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -1057,7 +1057,7 @@ function AccessoryPricingCard({
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-sm font-medium text-foreground">{label}</span>
                 <span className="text-[11px] font-semibold text-primary tabular-nums">
-                  {perM > 0 ? `→ m당 ${perM.toLocaleString("ko-KR")}원` : "단가 입력 필요"}
+                  {perM > 0 ? `→ m당 ${perM.toLocaleString("ko-KR")}원` : "0원으로 계산"}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -1582,7 +1582,7 @@ function ScrewRow({
       <div className="flex items-center justify-between mb-1.5">
         <span className="text-sm font-medium text-foreground">{label}</span>
         <span className="text-[11px] font-semibold text-primary tabular-nums">
-          {perPiece > 0 ? `1개당 ${perPiece.toLocaleString("ko-KR")}원` : "단가 입력 필요"}
+          {perPiece > 0 ? `1개당 ${perPiece.toLocaleString("ko-KR")}원` : "0원으로 계산"}
           {consumptionNote && <span className="text-muted-foreground font-normal"> · {consumptionNote}</span>}
         </span>
       </div>
@@ -1718,7 +1718,7 @@ function InsulationRow({
       <div className="flex items-center justify-between mb-1.5">
         <span className="text-sm font-medium text-foreground">{label}</span>
         <span className="text-[11px] font-semibold text-primary tabular-nums">
-          {perSqm > 0 ? `→ ㎡당 ${perSqm.toLocaleString("ko-KR")}원` : "단가 입력 필요"}
+          {perSqm > 0 ? `→ ㎡당 ${perSqm.toLocaleString("ko-KR")}원` : "0원으로 계산"}
         </span>
       </div>
       <div className="flex items-center gap-2">

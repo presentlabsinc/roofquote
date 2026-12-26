@@ -6,11 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronUp, Edit2, Check, Eye, Pencil, Undo2, Trash2, FileText, Edit3, Plus, X, ExternalLink } from "lucide-react";
 import type { Estimate, EstimateLineItem, Site } from "@prisma/client";
-import { distributeMarginForDisplay, type MarginDistributionRatios } from "@/lib/calculations";
-import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
+import { cleanQty, distributeMarginForDisplay, type MarginDistributionRatios } from "@/lib/calculations";
+import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { setClientView, useClientView } from "@/lib/client-view";
+import { MARGIN_RATE_RANGE } from "@/lib/messages";
 import { settlePriceToasts } from "@/lib/price-toast";
 import type { SentPdfEntry } from "@/lib/sent-pdf-path";
+import { useMountedRef } from "@/lib/use-mounted";
 
 type FullEstimate = Estimate & { lineItems: EstimateLineItem[]; site: Site };
 
@@ -82,6 +84,10 @@ export function EstimateDetail({
       setEst(updated);
       // 라우터 캐시 갱신 — 뒤로가기·미리보기(카톡 요약문)가 수정 전 금액을 보여주던 문제.
       router.refresh();
+    } catch (e) {
+      // 다른 화면에서 이미 지운 항목·견적 — 지운 줄과 옛 합계가 그대로 남아 있지 않게.
+      if (e instanceof ApiError && e.status === 404) router.refresh();
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -145,7 +151,7 @@ export function EstimateDetail({
     try {
       if (editingMargin === "rate") {
         // 매출 대비 마진율은 100% 이상이 불가능 — 99% 초과 입력은 오타로 보고 막는다.
-        if (n >= 99.5 || n <= -100) { toast.error("마진율은 -100% ~ 99% 사이로 입력해 주세요"); return; }
+        if (n > 99 || n < -100) { toast.error(MARGIN_RATE_RANGE); return; }
         await patch({ marginRate: n / 100 });
       } else if (editingMargin === "amount") {
         await patch({ marginAmount: Math.round(n) });
@@ -426,7 +432,7 @@ export function EstimateDetail({
                         </div>
                         <p className="text-sm font-medium text-foreground">{item.name}</p>
                         <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
-                          {item.quantity}{item.unit} × {fmt(item.unitPrice)}원
+                          {cleanQty(item.quantity)}{item.unit} × {fmt(item.unitPrice)}원
                           {item.isUserEdited && (
                             <span className="text-muted-foreground/60"> · 원래 {fmt(Math.round(item.quantity * item.unitPrice))}원</span>
                           )}
@@ -539,21 +545,22 @@ export function EstimateDetail({
       {/* Terms — visible in both views, inline editable (고객 보기에선 읽기 전용) */}
       <TermsCard
         readOnly={clientView}
+        busy={busy}
         paymentTerms={est.paymentTerms}
         validityDays={est.validityDays}
         onSavePayment={async (v) => {
-          try { await patch({ paymentTerms: v }); toast.success("결제 조건이 수정되었습니다"); }
-          catch (e) { toastError(e, "수정에 실패했습니다"); }
+          try { await patch({ paymentTerms: v }); toast.success("결제 조건이 수정되었습니다"); return true; }
+          catch (e) { toastError(e, "수정에 실패했습니다", { keepInput: true }); return false; }
         }}
         onSaveValidity={async (v) => {
-          try { await patch({ validityDays: v }); toast.success("유효기간이 수정되었습니다"); }
-          catch (e) { toastError(e, "수정에 실패했습니다"); }
+          try { await patch({ validityDays: v }); toast.success("유효기간이 수정되었습니다"); return true; }
+          catch (e) { toastError(e, "수정에 실패했습니다", { keepInput: true }); return false; }
         }}
       />
 
       {est.pdfSentAt && !clientView && (
         <p className="text-center text-[11px] text-muted-foreground py-1">
-          마지막 발송: {new Date(est.pdfSentAt).toLocaleString("ko-KR")}
+          마지막 발송: {SENT_AT_FMT.format(new Date(est.pdfSentAt))}
         </p>
       )}
 
@@ -787,6 +794,7 @@ function EditEstimateButton({ estimateId, siteId, keptNote }: {
 
 function DeleteEstimateButton({ estimateId, siteId }: { estimateId: string; siteId: string }) {
   const router = useRouter();
+  const mounted = useMountedRef();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -795,7 +803,8 @@ function DeleteEstimateButton({ estimateId, siteId }: { estimateId: string; site
     try {
       await apiFetch(`/api/estimates/${estimateId}`, { method: "DELETE" }, "삭제에 실패했습니다");
       toast.success("견적이 삭제되었습니다");
-      router.push(`/sites/${siteId}`);
+      if (mounted.current) router.push(`/sites/${siteId}`);
+      router.refresh(); // 현장 화면·목록이 라우터 캐시의 지운 견적을 보여 주지 않게
     } catch (e) {
       toastError(e, "삭제에 실패했습니다");
       setDeleting(false);
@@ -841,27 +850,37 @@ function DeleteEstimateButton({ estimateId, siteId }: { estimateId: string; site
 }
 
 function TermsCard({
-  readOnly, paymentTerms, validityDays, onSavePayment, onSaveValidity,
+  readOnly, busy, paymentTerms, validityDays, onSavePayment, onSaveValidity,
 }: {
   /** 고객 보기 — 글자만 보이고 눌러도 편집이 열리지 않는다. */
   readOnly: boolean;
+  /** 저장 중 — 두 번 눌러 "저장하는 중입니다" 오류가 성공 안내와 같이 뜨지 않게. */
+  busy: boolean;
   paymentTerms: string;
   validityDays: number;
-  onSavePayment: (v: string) => Promise<void>;
-  onSaveValidity: (v: number) => Promise<void>;
+  /** 저장됐으면 true. false 면 칸을 닫지 않고 친 내용을 남긴다. */
+  onSavePayment: (v: string) => Promise<boolean>;
+  onSaveValidity: (v: number) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState<"payment" | "validity" | null>(null);
   const [paymentInput, setPaymentInput] = useState(paymentTerms);
   const [validityInput, setValidityInput] = useState(String(validityDays));
 
+  const close = () => setEditing(null);
+  // 빈 칸이나 그대로인 값은 취소 — 바뀐 게 없는데 "수정되었습니다"라고 하지 않는다.
   async function savePayment() {
-    await onSavePayment(paymentInput.trim() || paymentTerms);
-    setEditing(null);
+    if (busy) return;
+    const v = paymentInput.trim();
+    if (!v || v === paymentTerms || await onSavePayment(v)) close();
   }
   async function saveValidity() {
-    const n = parseInt(validityInput) || validityDays;
-    await onSaveValidity(n);
-    setEditing(null);
+    if (busy) return;
+    const n = Number(validityInput);
+    if (validityInput.trim() !== "" && (!Number.isInteger(n) || n < 1 || n > 365)) {
+      toast.error("유효기간은 1~365일로 입력해 주세요");
+      return;
+    }
+    if (validityInput.trim() === "" || n === validityDays || await onSaveValidity(n)) close();
   }
 
   if (readOnly) {
@@ -892,11 +911,12 @@ function TermsCard({
               <Input
                 autoFocus value={paymentInput}
                 onChange={(e) => setPaymentInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && savePayment()}
+                onKeyDown={(e) => { if (e.key === "Enter") savePayment(); if (e.key === "Escape") close(); }}
                 placeholder="예: 계약금 10% / 잔금 90%"
                 className="h-10 text-sm rounded-lg flex-1"
               />
-              <Button size="sm" onClick={savePayment} className="h-10 w-10 p-0 rounded-lg"><Check size={15} /></Button>
+              <Button size="sm" onClick={savePayment} disabled={busy} className="h-10 w-10 p-0 rounded-lg" aria-label="저장"><Check size={15} /></Button>
+              <Button size="sm" variant="outline" onClick={close} className="h-10 w-10 p-0 rounded-lg" aria-label="취소"><X size={15} /></Button>
             </div>
           ) : (
             <button
@@ -918,12 +938,13 @@ function TermsCard({
                 <Input
                   autoFocus type="number" value={validityInput}
                   onChange={(e) => setValidityInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && saveValidity()}
+                  onKeyDown={(e) => { if (e.key === "Enter") saveValidity(); if (e.key === "Escape") close(); }}
                   className="h-10 pr-7 text-right text-sm tabular-nums rounded-lg"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">일</span>
               </div>
-              <Button size="sm" onClick={saveValidity} className="h-10 w-10 p-0 rounded-lg"><Check size={15} /></Button>
+              <Button size="sm" onClick={saveValidity} disabled={busy} className="h-10 w-10 p-0 rounded-lg" aria-label="저장"><Check size={15} /></Button>
+              <Button size="sm" variant="outline" onClick={close} className="h-10 w-10 p-0 rounded-lg" aria-label="취소"><X size={15} /></Button>
             </div>
           ) : (
             <button

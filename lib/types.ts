@@ -263,6 +263,8 @@ export interface ExtraCost {
 /** 금액만 넣고 이름을 비운 줄에 붙는 이름 — 그 줄을 버리면 금액이 말없이 견적에서 빠진다 (2026-12-25). */
 export const UNNAMED_EXTRA_COST = "기타 비용";
 export const UNNAMED_CATALOG_ITEM = "추가 자재";
+/** 음수 기타 비용(할인) — 이전엔 말없이 빠졌다. 고객 견적서에 음수 줄을 두지 않으므로 최종가로 조정하게 안내한다. */
+export const NEGATIVE_EXTRA_COST = "기타 비용에는 마이너스 금액을 넣을 수 없습니다 — 할인은 견적을 만든 뒤 최종 견적가에서 조정해 주세요";
 
 /**
  * Per-estimate price overrides — these temporarily replace fields from

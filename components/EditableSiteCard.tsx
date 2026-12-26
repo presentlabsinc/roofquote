@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { useClientView } from "@/lib/client-view";
+import { siteTextProblem } from "@/lib/site-input";
 import { MapPin, Phone, Pencil, X } from "lucide-react";
 
 interface Props {
@@ -35,8 +36,12 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
   const [address, setAddress] = useState(siteAddress);
   const [memo, setMemo] = useState(generalMemo ?? "");
 
+  // 고치기 시작할 때의 값 — 이것과 달라진 칸만 보낸다. 네 칸을 다 보내면 그새 폰에서 고친 메모가 옛 글로 돌아갔다 (2026-12-25).
+  const [start, setStart] = useState<Record<string, string | null>>({});
+
   function startEdit() {
     // 최신 props 로 입력값 초기화 (refresh 후 props 갱신 대비)
+    setStart({ customerName, customerPhone, siteAddress, generalMemo });
     setName(customerName);
     setPhone(customerPhone ?? "");
     setAddress(siteAddress);
@@ -47,14 +52,14 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
   async function handleSave() {
     if (!name.trim()) { toast.error("고객명을 입력해 주세요"); return; }
     if (!address.trim()) { toast.error("현장 주소를 입력해 주세요"); return; }
+    const now = { customerName: name, customerPhone: phone || null, siteAddress: address, generalMemo: memo || null };
+    const body = Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== start[key]));
+    if (Object.keys(body).length === 0) { setEditing(false); return; }
+    const problem = siteTextProblem(body);
+    if (problem) { toast.error(problem); return; }
     setSaving(true);
     try {
-      await apiFetch(`/api/sites/${siteId}`, jsonInit("PATCH", {
-        customerName: name,
-        customerPhone: phone || null,
-        siteAddress: address,
-        generalMemo: memo || null,
-      }), "수정에 실패했습니다");
+      await apiFetch(`/api/sites/${siteId}`, jsonInit("PATCH", body), "수정에 실패했습니다");
       toast.success("수정되었습니다");
       setEditing(false);
       router.refresh();

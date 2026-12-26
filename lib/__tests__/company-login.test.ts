@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanCompanyName, formatPhone, isCompanyNameFilled } from "../company";
+import { cleanCompanyName, formatBizNo, formatPhone, formatWhileTyping, isCompanyNameFilled } from "../company";
 import { PLACEHOLDER_COMPANY_NAME } from "../defaults";
 import { LOGIN_ERROR_TEXT, loginErrorCode } from "../login-error";
 
@@ -31,13 +31,56 @@ describe("회사명 — 미입력 판정과 입력칸 값", () => {
       expect(v).toBe(want);
     }
   });
+
+  it.each([
+    ["+82 10-1234-5678", "010-1234-5678"],
+    ["+82 (0)10 1234 5678", "010-1234-5678"],
+    ["+82 2-123-4567", "02-123-4567"],
+    ["+1 213-555-0100", "+1 213-555-0100"],
+    ["010-1234-5678 / 031-123-4567", "010-1234-5678 / 031-123-4567"],
+    ["010-1234-5678 031-123-4567", "010-1234-5678 031-123-4567"],
+    ["031-123-4567 010-1234-5678", "031-123-4567 010-1234-5678"],
+    ["02-123-4567 (010-1234-5678)", "02-123-4567 (010-1234-5678)"],
+    ["0507-123-4567 010-1234-5678", "0507-123-4567 010-1234-5678"],
+    ["031 1234 5678", "031-1234-5678"],
+    ["02 123 4567", "02-123-4567"],
+    ["010-1234-56789", "010-1234-56789"],
+    ["2345-6789", "2345-6789"],
+    ["2345-6789 010-1234-5678", "2345-6789 010-1234-5678"],
+    ["+82 1588-1234", "+82 1588-1234"],
+    ["1588-1234(내선 2)", "1588-1234(내선 2)"],
+  ])("전화번호를 잘라 다른 번호로 만들지 않는다: %s", (typed, want) => {
+    expect(formatPhone(typed)).toBe(want);
+    let v = "";
+    for (const c of typed) v = formatPhone(v + c);
+    expect(v).toBe(want);
+  });
+});
+
+it("사업자번호 — 10자리까지 자동 표기, 넘치면 자르지 않고 친 그대로", () => {
+  expect(["", "123", "1234", "123456", "1234567890", "123 45 67890", "12345678901", "123-45-67890 (개인)"].map(formatBizNo))
+    .toEqual(["", "123", "123-4", "123-45-6", "123-45-67890", "123-45-67890", "12345678901", "123-45-67890 (개인)"]);
+});
+
+it("가운데 숫자를 고치면 그 자리만 바뀐다 (커서가 끝으로 튀지 않게)", () => {
+  // 브라우저의 입력칸: 화면 값이 친 값과 다르면 React 가 다시 써 넣고 커서가 끝으로 간다
+  let value = "010-1234-5778", caret = 11;
+  const change = (next: string, at: number) => {
+    const shown = formatWhileTyping({ value: next, selectionStart: at }, formatPhone);
+    [value, caret] = [shown, shown === next ? at : shown.length];
+  };
+  change(value.slice(0, caret - 1) + value.slice(caret), caret - 1); // 지우기
+  change(value.slice(0, caret) + "6" + value.slice(caret), caret + 1);
+  expect(formatPhone(value)).toBe("010-1234-5678");
+  change("0101", 4); // 끝에 이어 칠 때는 바로 정리
+  expect(value).toBe("010-1");
 });
 
 // 콜백·설정 라우트
 const { exchange, update } = vi.hoisted(() => ({ exchange: vi.fn(), update: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-server", () => ({ supabaseServer: async () => ({ auth: { exchangeCodeForSession: exchange } }) }));
-vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ pricingSettings: { update } }) } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [], pricingSettings: { update, findUniqueOrThrow: async () => ({}) } }) } }));
 vi.mock("@/lib/auth", () => ({ requireUserAndSettings: async () => ({ user: { id: "user-1" }, settings: {} }) }));
 beforeEach(() => { vi.clearAllMocks(); exchange.mockResolvedValue({ error: null }); update.mockImplementation(async ({ data }) => data); });
 

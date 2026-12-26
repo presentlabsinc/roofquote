@@ -9,15 +9,16 @@
  *   3. estimateColumns   — Estimate 입력 컬럼 (create/update 공용)
  *   4. snapshotColumns   — 발송본 고정용 스냅샷 (회사·고객·마진 분배 비율·발행일)
  */
+import { LOSS_RATE_RANGE, MARGIN_RATE_RANGE } from "./messages";
 import { settingLabel } from "./settings-labels";
 import type { PricingSettings, Site } from "@prisma/client";
-import { buildLineItems, resolveEffectiveLossRate } from "./calculations";
+import { buildLines, resolveEffectiveLossRate } from "./calculations";
 import type { CatalogSelection, GroupModesMap } from "./catalog";
 import {
   BUILDING_SHAPES, CONSTRUCTION_TYPES, MATERIAL_TYPES, ROOF_SHAPES, THICKNESSES,
   type BuildingShape, type ConstructionType, type ExtraCost, type FinishingMethods,
   type MaterialType, type PricingOverrides, type RoofShape, type ScopeFlags,
-  type SubstructureType, type Thickness, UNNAMED_CATALOG_ITEM, UNNAMED_EXTRA_COST,
+  type SubstructureType, type Thickness, NEGATIVE_EXTRA_COST, UNNAMED_CATALOG_ITEM, UNNAMED_EXTRA_COST,
 } from "./types";
 
 export class InputError extends Error {}
@@ -39,9 +40,16 @@ function num(v: unknown, label: string, opts: { min?: number; max?: number; int?
   if (v === null || v === undefined || v === "") return fallback;
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
   if (!Number.isFinite(n)) throw new InputError(`${label} 값이 올바르지 않습니다`);
-  if (opts.min !== undefined && n < opts.min) throw new InputError(`${label}은(는) ${opts.min} 이상이어야 합니다`);
-  if (opts.max !== undefined && n > opts.max) throw new InputError(`${label}은(는) ${opts.max} 이하여야 합니다`);
+  if (opts.min !== undefined && n < opts.min) throw new InputError(`${label}은(는) ${opts.min.toLocaleString("ko-KR")} 이상이어야 합니다`);
+  if (opts.max !== undefined && n > opts.max) throw new InputError(`${label}은(는) ${opts.max.toLocaleString("ko-KR")} 이하여야 합니다`);
   return opts.int ? Math.round(n) : n;
+}
+
+/** 로스율 (0~1) — 화면은 % 로 받으므로 안내도 % 로. */
+function lossRate(v: unknown): number | null {
+  const n = num(v, "로스율");
+  if (n !== null && (n < 0 || n > 1)) throw new InputError(LOSS_RATE_RANGE);
+  return n;
 }
 
 function reqNum(v: unknown, label: string, opts: { min?: number; max?: number; int?: boolean } = {}): number {
@@ -141,7 +149,8 @@ const ROOF_VALUES = ROOF_SHAPES.map((r) => r.value);
 /** 마진율 검증 — 매출 대비라 1(100%) 이상은 수학적으로 불가, 99% 초과는 계산에서 클램프되어
  *  저장값과 실제 적용값이 달라지므로 거부. 음수(손해 견적)는 허용. */
 export function parseMarginRate(v: unknown): number {
-  const n = reqNum(v, "마진율", { min: -1, max: 0.99 });
+  const n = reqNum(v, "마진율");
+  if (n < -1 || n > 0.99) throw new InputError(MARGIN_RATE_RANGE);
   return n;
 }
 
@@ -162,8 +171,9 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
     for (const ec of b.extraCosts) {
       if (!isObj(ec)) continue;
       const name = (str(ec.name, "기타 비용 이름", 100) ?? "").trim() || UNNAMED_EXTRA_COST;
-      const amount = num(ec.amount, "기타 비용 금액", { min: 0, max: 10_000_000_000, int: true }, 0) ?? 0;
-      if (amount <= 0) continue;
+      const amount = num(ec.amount, "기타 비용 금액", { max: 10_000_000_000, int: true }, 0) ?? 0;
+      if (amount < 0) throw new InputError(NEGATIVE_EXTRA_COST);
+      if (amount === 0) continue;
       extraCosts.push({ name, amount, ...(typeof ec.note === "string" ? { note: ec.note.slice(0, 200) } : {}) });
     }
   }
@@ -194,7 +204,7 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
       catalogSelections.push({
         category: String(s.category ?? "") as CatalogSelection["category"],
         key: String(s.key ?? "").slice(0, 100),
-        label: String(s.label ?? "").trim().slice(0, 100) || UNNAMED_CATALOG_ITEM,
+        label: (str(String(s.label ?? ""), "추가 자재 이름", 100) ?? "").trim() || UNNAMED_CATALOG_ITEM,
         // 옛 선택·초안에 저장된 영문 단위 — 다시 저장하면 화면과 같은 한국어로 (2026-12-24)
         unit: s.unit === "box" ? "박스" : String(s.unit ?? "").slice(0, 20),
         quantity,
@@ -263,7 +273,7 @@ export function parseEstimateBody(raw: unknown): EstimateInput {
     catalogSelections,
     catalogModes,
     applyLossRate: bool(b.applyLossRate, false),
-    lossRate: num(b.lossRate, "로스율", { min: 0, max: 1 }),
+    lossRate: lossRate(b.lossRate),
     lossRateManual: bool(b.lossRateManual, false),
     buildingShape: oneOf(b.buildingShape, BUILDING_VALUES, "건물 형태", null),
     roofShape: oneOf(b.roofShape, ROOF_VALUES, "지붕 형태", null),
@@ -313,7 +323,7 @@ export function effectiveLossRateFor(settings: PricingSettings, input: EstimateI
 
 export function computeEstimate(settings: PricingSettings, input: EstimateInput) {
   const effectiveLossRate = effectiveLossRateFor(settings, input);
-  const lineItemDrafts = buildLineItems({
+  const { items: lineItemDrafts, materialBase } = buildLines({
     settings,
     constructionType: input.constructionType,
     materialType: input.materialType,
@@ -363,7 +373,20 @@ export function computeEstimate(settings: PricingSettings, input: EstimateInput)
     includeInsurance: input.includeInsurance,
     lodgingNights: input.lodgingNights,
   });
-  return { lineItemDrafts, effectiveLossRate };
+  return { lineItemDrafts, effectiveLossRate, materialBase };
+}
+
+/**
+ * 추가 자재 '자재비 %' 의 기준 금액 — 폼 미리보기용. 저장될 때와 같은 계산이라 화면의 '예상 N원'이 실제 라인과 같다
+ * (어림 공식은 소모품·절곡·단열재가 빠져 실제보다 작았다). 아직 계산할 수 없는 입력이면 0 (= 표시 안 함).
+ */
+export function previewMaterialBase(settings: PricingSettings, payload: unknown): number {
+  try {
+    return computeEstimate(settings, parseEstimateBody(payload)).materialBase;
+  } catch (e) {
+    if (e instanceof InputError) return 0;
+    throw e;
+  }
 }
 
 // ─── 저장 가능한 금액 범위 ───────────────────────────────────────────────

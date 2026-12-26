@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
-import { SCREEN_OUTDATED, SITE_NOT_FOUND } from "@/lib/messages";
-import { changePhotos, parsePhotos, removeOwnedObjects } from "@/lib/storage";
+import { SCREEN_OUTDATED, SITE_NOT_FOUND, TOO_MANY_PHOTOS } from "@/lib/messages";
+import { siteText, siteTextProblem } from "@/lib/site-input";
+import { changePhotos, parsePhotos, removeUnusedPhotos } from "@/lib/storage";
 import { removeForEstimates } from "@/lib/sent-pdf";
 
 /**
@@ -11,7 +12,6 @@ import { removeForEstimates } from "@/lib/sent-pdf";
  * leak existence. PATCH/DELETE also re-check ownership before mutating.
  */
 
-const TOO_MANY_PHOTOS = "사진은 현장당 100장까지 저장할 수 있습니다";
 
 function photoUrls(photos: unknown): string[] {
   return Array.isArray(photos)
@@ -29,20 +29,23 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다" }, { status: 400 });
   }
 
+  const problem = siteTextProblem(body);
+  if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+
   // Whitelist editable fields — never trust the body for userId/id etc.
   const data: Record<string, unknown> = {};
   if (typeof body.customerName === "string") {
-    const v = body.customerName.trim().slice(0, 100);
+    const v = siteText(body.customerName);
     if (!v) return NextResponse.json({ error: "고객명을 입력해 주세요" }, { status: 400 });
     data.customerName = v;
   }
-  if ("customerPhone" in body) data.customerPhone = typeof body.customerPhone === "string" && body.customerPhone.trim() ? body.customerPhone.trim().slice(0, 40) : null;
+  if ("customerPhone" in body) data.customerPhone = siteText(body.customerPhone);
   if (typeof body.siteAddress === "string") {
-    const v = body.siteAddress.trim().slice(0, 300);
+    const v = siteText(body.siteAddress);
     if (!v) return NextResponse.json({ error: "주소를 입력해 주세요" }, { status: 400 });
     data.siteAddress = v;
   }
-  if ("generalMemo" in body) data.generalMemo = typeof body.generalMemo === "string" && body.generalMemo.trim() ? body.generalMemo.slice(0, 2000) : null;
+  if ("generalMemo" in body) data.generalMemo = siteText(body.generalMemo);
   // 사진은 바뀐 것만 받는다 — 목록을 통째로 받으면 그새 추가된 사진이 지워진다. 배포 전에 열어 둔 화면은 거절.
   if ("photos" in body) return NextResponse.json({ error: SCREEN_OUTDATED }, { status: 409 });
   const add = "addPhotos" in body ? parsePhotos(body.addPhotos) : [];
@@ -71,7 +74,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (result === "not_found") return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
   if (result === "too_many") return NextResponse.json({ error: TOO_MANY_PHOTOS }, { status: 400 });
   // 뺀 사진은 스토리지에서도 삭제 (공개 URL 로 영구 잔존하던 문제) — 저장이 끝난 뒤에.
-  if (result.removed.length) await removeOwnedObjects(user.id, result.removed);
+  if (result.removed.length) await removeUnusedPhotos(user.id, result.removed);
   return NextResponse.json(result.site);
 }
 
@@ -88,7 +91,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   if (result.count === 0) return NextResponse.json({ error: SITE_NOT_FOUND }, { status: 404 });
   // 사진과 보관한 발송 PDF 정리 (둘 다 best-effort).
   await Promise.all([
-    removeOwnedObjects(user.id, photoUrls(current.photos)),
+    removeUnusedPhotos(user.id, photoUrls(current.photos)),
     removeForEstimates(user.id, current.estimates.map((e) => e.id)),
   ]);
   return NextResponse.json({ ok: true });

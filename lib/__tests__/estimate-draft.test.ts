@@ -448,6 +448,64 @@ describe("DraftAutosaver — 폼 한 번 열림의 자동 저장", () => {
     expect(storage.getItem(newKey)).toBeNull();
   });
 
+  it("제출은 됐는데 응답이 끊긴 초안은 다시 묻지 않는다 — 그 뒤 고쳤거나 서버에 없으면 묻는다", () => {
+    const storage = new FakeStorage(), id = "0b8f4d1e-6a2c-4f3b-9d7e-1c2b3a4d5e6f";
+    const offer = (madeIds: string[]) => resolveDraftOffer(readDraft(newKey, { storage, now: NOW }), null, madeIds);
+    const s = new DraftAutosaver(J(blank), { key: newKey, baseUpdatedAt: null, fromDraft: false }, { storage, now: NOW });
+    s.update(J(roofPayload));
+    s.persist();
+    s.submitting(id);
+    s.persist(); // 앱 전환 — 요청 번호를 지우지 않는다
+    expect(stored(storage, newKey)!.submittedAs).toBe(id);
+    expect(offer(["other"]).status).toBe("offer");
+    expect(offer(["other", id])).toEqual({ status: "discard", baseChanged: false, savedAt: new Date(NOW).toISOString(), alreadyMade: true });
+    s.update(J({ ...roofPayload, workerCount: 9 }));
+    s.persist();
+    expect(stored(storage, newKey)).toMatchObject({ submittedAs: id }); // 이어서 써도 같은 번호로 보낸다
+    expect(stored(storage, newKey)).not.toHaveProperty("asSent");
+    expect(offer([id]).status).toBe("offer");
+    s.submitting(id);
+    s.markSubmitted();
+    expect(storage.getItem(newKey)).toBeNull();
+  });
+
+  it("고쳐서 다시 보냈는데 그것도 끊겼으면, 고친 내용을 지우지 않고 묻는다", () => {
+    const storage = new FakeStorage(), id = "0b8f4d1e-6a2c-4f3b-9d7e-1c2b3a4d5e6f";
+    const offer = () => resolveDraftOffer(readDraft(newKey, { storage, now: NOW }), null, [id]);
+    const s = new DraftAutosaver(J(blank), { key: newKey, baseUpdatedAt: null, fromDraft: false }, { storage, now: NOW });
+    s.update(J(roofPayload));
+    s.submitting(id); // 저장됐지만 응답이 끊김
+    s.submitting(id); // 그대로 다시 — 같은 내용
+    expect(offer().status).toBe("discard");
+    s.update(J({ ...roofPayload, workerCount: 9 }));
+    s.submitting(id); // 서버에 닿지 않음
+    expect(offer()).toMatchObject({ status: "offer", initial: { workerCount: 9 } });
+    s.update(J(roofPayload)); // 처음 내용으로 되돌려 보내도, 서버엔 9명짜리가 있을 수 있다
+    s.submitting(id);
+    expect(offer().status).toBe("offer");
+  });
+
+  it("이어서 쓴 폼도 요청 번호를 이어 간다 — 다시 끊겨도 묻고, 같은 번호로 보낸다", () => {
+    const storage = new FakeStorage(), id = "0b8f4d1e-6a2c-4f3b-9d7e-1c2b3a4d5e6f";
+    const s = new DraftAutosaver(J(roofPayload), { key: newKey, baseUpdatedAt: null, fromDraft: true, submittedAs: id }, { storage, now: NOW });
+    s.saveRestored();
+    expect(stored(storage, newKey)).toMatchObject({ submittedAs: id });
+    s.submitting(id);
+    expect(stored(storage, newKey)).toMatchObject({ submittedAs: id });
+    expect(resolveDraftOffer(readDraft(newKey, { storage, now: NOW }), null, [id]).status).toBe("offer");
+  });
+
+  it("제출할 때도 배너가 묻던 이전 초안을 덮지 않는다", () => {
+    const storage = new FakeStorage();
+    saveDraft(newKey, { payload: steelPayload, baseUpdatedAt: null }, { storage, now: NOW - DAY });
+    const offerRef: OfferRef = { current: vi.fn() };
+    const s = new DraftAutosaver(J(blank), { key: newKey, baseUpdatedAt: null, fromDraft: false, offerRef }, { storage, now: NOW });
+    s.update(J(roofPayload));
+    s.submitting("x");
+    expect(offerRef.current).not.toHaveBeenCalled();
+    expect(stored(storage, newKey)!.payload).toEqual(steelPayload);
+  });
+
   it("자동 저장 전에 제출해도, 배너가 묻던 이전 초안은 지우지 않는다 (다음에 다시 제안)", () => {
     const storage = new FakeStorage();
     saveDraft(newKey, { payload: steelPayload, baseUpdatedAt: null }, { storage, now: NOW - DAY });

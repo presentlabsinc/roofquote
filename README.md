@@ -126,7 +126,7 @@ roofquote/
 ├── prisma/
 │   ├── schema.prisma                                # 데이터 모델
 │   └── migrations/                                  # Postgres 마이그레이션 이력 (오프라인 diff 로 생성 — AGENTS.md '로컬 .env = 운영 DB')
-├── assets/fonts/                                    # 견적서 PDF 용 Pretendard OTF + LICENSE (SIL OFL) — 서버가 파일로 읽음
+├── assets/fonts/                                    # 견적서 PDF 용 Pretendard + 한자 보조 글꼴(Noto Sans KR 일부) OTF + LICENSE (SIL OFL) — 서버가 파일로 읽음
 ├── scripts/build.mjs                                # 빌드 진입점 (production 배포에서만 prisma migrate deploy)
 ├── public/
 │   ├── icon.svg · icon-192.png · icon-512.png       # PWA 앱 아이콘 (안드로이드 설치 요건 PNG)

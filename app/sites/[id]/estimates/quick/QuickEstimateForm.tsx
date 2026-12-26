@@ -16,8 +16,11 @@ import { CompanyInfoDialog } from "@/components/CompanyInfoDialog";
 import { StickySubmit } from "@/app/sites/new/NewSiteForm";
 import { cleanCompanyName, COMPANY_NAME_REQUIRED_CODE } from "@/lib/company";
 import { pyeongToSqm, sqmToPyeong } from "@/lib/calculations";
-import { previewQuickEstimate, quickErrorMessage, QUICK_NETWORK_ERROR } from "@/lib/quick-estimate";
+import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
+import { previewQuickEstimate, QUICK_FAILED } from "@/lib/quick-estimate";
+import { newRequestId } from "@/lib/request-id";
 import { CONSTRUCTION_TYPES, type ConstructionType } from "@/lib/types";
+import { useMountedRef } from "@/lib/use-mounted";
 
 interface Props {
   siteId: string;
@@ -57,6 +60,8 @@ function fmt(n: number) { return n.toLocaleString("ko-KR"); }
 
 export function QuickEstimateForm({ siteId, userId, settings }: Props) {
   const router = useRouter();
+  const mounted = useMountedRef();
+  const [requestId] = useState(newRequestId); // 응답이 끊겨 다시 눌러도 견적이 하나만 생긴다
   const [saving, setSaving] = useState(false);
   const [askCompany, setAskCompany] = useState(false); // 회사명이 없을 때 그 자리에서 묻기 (입력값 유지)
   const [constructionType, setConstructionType] = useState<ConstructionType | null>(null);
@@ -104,34 +109,14 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
     setSaving(true);
     let res: Response;
     try {
-      res = await fetch(`/api/sites/${siteId}/estimates/quick`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ constructionType, areaM2, pyeongPrice: price }),
-      });
-    } catch {
-      // 오프라인·연결 끊김 — 브라우저의 영문 오류("Failed to fetch") 대신.
-      toast.error(QUICK_NETWORK_ERROR);
-      setSaving(false);
-      return;
-    }
-    if (!res.ok) {
-      const err = await res.json().catch(() => null);
-      if (err?.code === COMPANY_NAME_REQUIRED_CODE) {
-        setAskCompany(true);
-        setSaving(false);
-        return;
-      }
-      const message = quickErrorMessage(res.status, err?.error);
-      if (res.status === 401) {
-        // 세션 만료 (현장에서 폰을 오래 둔 경우 등) — 로그인 후 이 화면으로 돌아오게.
-        const next = `/sites/${siteId}/estimates/quick`;
-        toast.error(message, {
-          action: { label: "로그인", onClick: () => router.push(`/login?next=${encodeURIComponent(next)}`) },
-        });
-      } else {
-        toast.error(message);
-      }
+      res = await apiFetch(
+        `/api/sites/${siteId}/estimates/quick`,
+        jsonInit("POST", { requestId, constructionType, areaM2, pyeongPrice: price }),
+        QUICK_FAILED,
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.code === COMPANY_NAME_REQUIRED_CODE) setAskCompany(true);
+      else toastError(e, QUICK_FAILED, { keepInput: true });
       setSaving(false);
       return;
     }
@@ -139,7 +124,7 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
     saveLastPrice(userId, constructionType, price);
     toast.success("번개 견적을 만들었습니다");
     // 성공 시 saving 을 풀지 않는다 — 화면 전환 전 재클릭으로 견적이 중복 생성되지 않게.
-    router.push(typeof est?.id === "string" ? `/sites/${siteId}/estimates/${est.id}` : `/sites/${siteId}`);
+    if (mounted.current) router.push(typeof est?.id === "string" ? `/sites/${siteId}/estimates/${est.id}` : `/sites/${siteId}`);
     router.refresh();
   }
 

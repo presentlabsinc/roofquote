@@ -2,13 +2,12 @@ import { NextResponse } from "next/server";
 import { Prisma, type PricingSettings } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUserAndSettings } from "@/lib/auth";
-import { PRESET_CHANGED, PRESET_CHANGED_LOAD, PRESET_NOT_FOUND, UNDO_OUTDATED } from "@/lib/messages";
+import { PRESET_CHANGED, PRESET_CHANGED_LOAD, PRESET_NOT_FOUND, UNDO_DONE, UNDO_OUTDATED } from "@/lib/messages";
 import { extractPresetSnapshot, applyPresetSnapshot } from "@/lib/presets";
 import { changedEntries } from "@/lib/settings-diff";
 import { sanitizeSettingsData } from "@/lib/settings-input";
+import { presetNameProblem } from "@/lib/preset-name";
 import { lockSettings } from "@/lib/settings-lock";
-
-const MAX_PRESET_NAME = 30;
 
 /** 지금 단가가 단가표에 저장된 값과 같은가. */
 const sameAsSaved = (settings: PricingSettings, snapshot: unknown) =>
@@ -71,7 +70,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   if (body.action === "undo") {
     if (preset.prevSnapshotJson === null) {
-      return NextResponse.json({ error: "되돌릴 이전 저장이 없습니다." }, { status: 409 });
+      return NextResponse.json({ error: UNDO_DONE, code: "settings_stale" }, { status: 409 });
     }
     const undone = await prisma.$transaction(async (tx) => {
       const settings = await lockSettings(tx, user.id);
@@ -93,10 +92,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   if (body.action === "rename") {
     const name = typeof body.name === "string" ? body.name.trim() : "";
-    if (!name) return NextResponse.json({ error: "이름을 입력해 주세요." }, { status: 400 });
-    if (name.length > MAX_PRESET_NAME) return NextResponse.json({ error: `이름은 ${MAX_PRESET_NAME}자 이하로 해 주세요.` }, { status: 400 });
-    const dup = await prisma.pricingPreset.findFirst({ where: { userId: user.id, name, NOT: { id: preset.id } } });
-    if (dup) return NextResponse.json({ error: "같은 이름의 프리셋이 이미 있습니다." }, { status: 409 });
+    const others = await prisma.pricingPreset.findMany({ where: { userId: user.id, NOT: { id: preset.id } }, select: { name: true } });
+    const problem = presetNameProblem(name, others);
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
     const updated = await prisma.pricingPreset.update({ where: { id: preset.id }, data: { name } });
     return NextResponse.json({ id: updated.id, name: updated.name });
   }
@@ -106,17 +104,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 /** DELETE /api/presets/[id] — 프리셋 삭제. 활성이었으면 activePresetId 해제. */
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { user, settings } = await requireUserAndSettings();
+  const { user } = await requireUserAndSettings();
   const { id } = await params;
 
   const deleted = await prisma.pricingPreset.deleteMany({ where: { id, userId: user.id } });
   if (deleted.count === 0) return NextResponse.json({ error: PRESET_NOT_FOUND }, { status: 404 });
 
-  if (settings.activePresetId === id) {
-    await prisma.pricingSettings.update({
-      where: { userId: user.id },
-      data: { activePresetId: null },
-    });
-  }
+  await prisma.pricingSettings.updateMany({ where: { userId: user.id, activePresetId: id }, data: { activePresetId: null } });
   return NextResponse.json({ ok: true });
 }

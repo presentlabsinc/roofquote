@@ -5,6 +5,8 @@ import { isCompanyNameFilled } from "@/lib/company";
 import { PRESET_CHANGED, SCREEN_OUTDATED } from "@/lib/messages";
 import { PRESET_EXCLUDE } from "@/lib/presets";
 import { SettingsInputError, mergeMapChanges, sanitizeSettingsData } from "@/lib/settings-input";
+import { newPresetNameProblem } from "@/lib/preset-name";
+import { numberBeforeStart } from "@/lib/estimate-create";
 import { lockSettings } from "@/lib/settings-lock";
 
 /**
@@ -17,6 +19,9 @@ import { lockSettings } from "@/lib/settings-lock";
  * 설정 화면은 **바꾼 칸만** 보낸다 (2026-12-25 — lib/settings-diff). 단가 맵은 바꾼 항목만 `mapChanges` 로.
  * `basePresetId` = 그 화면이 알고 있는 활성 프리셋. 서버와 다르면(다른 화면에서 단가표를 바꿈) 저장하지 않는다 —
  * 이어지는 프리셋 덮어쓰기가 '표준'에 '겨울' 단가를 넣게 된다.
+ *
+ * `newPresetName` = 이 저장에 이어 새 단가표를 만들 이름 ('다른 이름으로'). 못 쓰는 이름이면 **아무것도 저장하지 않는다** —
+ * 이전엔 이름만 거절되고 지금 단가는 이미 바뀌어 있었다.
  */
 export async function POST(req: Request) {
   const { user } = await requireUserAndSettings();
@@ -49,14 +54,27 @@ export async function POST(req: Request) {
   }
 
   const updated = await prisma.$transaction(async (tx) => {
+    // 겹친 저장은 줄을 세운다 — 앞 저장이 끝난 값 위에 이번에 바꾼 칸을 얹는다.
+    const current = await lockSettings(tx, user.id);
+    // 잘못 넣은 시작값(1000)을 100 으로 낮추면 100 부터 다시.
+    if (typeof data.estimateNumberStart === "number" && data.estimateNumberStart < current.estimateNumberStart) {
+      data.lastEstimateNumber = await numberBeforeStart(tx, current);
+    }
     if (fromSettingsScreen) {
-      // 겹친 저장은 줄을 세운다 — 앞 저장이 끝난 값 위에 이번에 바꾼 칸을 얹는다.
-      const current = await lockSettings(tx, user.id);
+      if (typeof body.newPresetName === "string") {
+        const presets = await tx.pricingPreset.findMany({ where: { userId: user.id }, select: { name: true } });
+        const problem = newPresetNameProblem(body.newPresetName.trim(), presets);
+        if (problem) return problem;
+      }
       if (current.activePresetId !== (body.basePresetId ?? null)) return null;
       Object.assign(data, mergeMapChanges(current, body.mapChanges));
     }
     return tx.pricingSettings.update({ where: { userId: user.id }, data });
+  }).catch((e) => {
+    if (e instanceof SettingsInputError) return e.message; // mapChanges 의 잘못된 값
+    throw e;
   });
+  if (typeof updated === "string") return NextResponse.json({ error: updated }, { status: 400 });
   if (!updated) return NextResponse.json({ error: PRESET_CHANGED, code: "settings_stale" }, { status: 409 });
   // 직인 이전 파일은 지우지 않는다 — 과거 견적이 sealImageUrlSnapshot 으로 그 파일을
   // 가리키므로, 지우면 이미 발송한 견적서의 직인이 사라진다 (불변식 #2).

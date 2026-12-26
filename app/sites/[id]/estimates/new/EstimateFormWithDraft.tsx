@@ -9,6 +9,7 @@
  * 초안은 하이드레이션이 끝난 뒤에만 읽는다 (서버 HTML 에는 localStorage 가 없어서).
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { History } from "lucide-react";
 import type { Estimate, PricingSettings } from "@prisma/client";
@@ -24,23 +25,27 @@ interface Props {
   userId: string;
   settings: PricingSettings;
   existing?: Estimate;
+  /** 이 현장에 이미 있는 견적 id — 제출은 됐는데 응답이 끊긴 초안을 가려낸다. */
+  madeIds: string[];
 }
+
+type OnRestore = (initial: EstimateFormInitial, submittedAs?: string) => void;
 
 const noopSubscribe = () => () => {};
 
-export function EstimateFormWithDraft({ siteId, userId, settings, existing }: Props) {
+export function EstimateFormWithDraft({ siteId, userId, settings, existing, madeIds }: Props) {
   const key = draftKey(userId, siteId, existing?.id);
   const baseUpdatedAt = existing ? new Date(existing.updatedAt).toISOString() : null;
   // 서버·하이드레이션 렌더 = false, 그 다음 렌더부터 true.
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
-  const [restored, setRestored] = useState<{ initial: EstimateFormInitial; n: number } | null>(null);
+  const [restored, setRestored] = useState<{ initial: EstimateFormInitial; submittedAs?: string; n: number } | null>(null);
   const [bannerClosed, setBannerClosed] = useState(false);
   // 배너가 묻고 있는 초안의 처리 함수 — 폼 자동 저장이 이 키를 처음 덮어쓰기 직전에 부른다.
   const offerRef = useRef<(() => void) | null>(null);
 
-  const restore = useCallback((initial: EstimateFormInitial) => {
+  const restore = useCallback<OnRestore>((initial, submittedAs) => {
     setBannerClosed(true);
-    setRestored((r) => ({ initial, n: (r?.n ?? 0) + 1 }));
+    setRestored((r) => ({ initial, submittedAs, n: (r?.n ?? 0) + 1 }));
   }, []);
   const closeBanner = useCallback(() => setBannerClosed(true), []);
 
@@ -51,6 +56,7 @@ export function EstimateFormWithDraft({ siteId, userId, settings, existing }: Pr
           draftKey={key}
           baseUpdatedAt={baseUpdatedAt}
           isEditing={!!existing}
+          madeIds={madeIds}
           offerRef={offerRef}
           onRestore={restore}
           onClose={closeBanner}
@@ -62,7 +68,7 @@ export function EstimateFormWithDraft({ siteId, userId, settings, existing }: Pr
         settings={settings}
         existing={existing}
         initial={restored?.initial}
-        draft={{ key, baseUpdatedAt, fromDraft: !!restored, offerRef }}
+        draft={{ key, baseUpdatedAt, fromDraft: !!restored, submittedAs: restored?.submittedAs, offerRef }}
       />
     </>
   );
@@ -73,31 +79,33 @@ export function EstimateFormWithDraft({ siteId, userId, settings, existing }: Pr
  * 토스트는 화면을 옮겨도 남으므로, 폼을 떠난 뒤에 눌러도 다음에 열 때 다시 제안된다.
  */
 function toastUndo(message: string, key: string, draft: EstimateDraft, initial: EstimateFormInitial,
-  onRestore: (initial: EstimateFormInitial) => void) {
+  onRestore: OnRestore) {
   toast(message, {
     id: "estimate-draft-discarded",
     duration: 10_000,
     action: {
       label: "되돌리기",
       onClick: () => {
-        saveDraft(key, { payload: draft.payload, baseUpdatedAt: draft.baseUpdatedAt });
-        onRestore(initial);
+        saveDraft(key, draft);
+        onRestore(initial, draft.submittedAs);
       },
     },
   });
 }
 
-function DraftBanner({ draftKey: key, baseUpdatedAt, isEditing, offerRef, onRestore, onClose }: {
+function DraftBanner({ draftKey: key, baseUpdatedAt, isEditing, madeIds, offerRef, onRestore, onClose }: {
   draftKey: string;
   baseUpdatedAt: string | null;
   isEditing: boolean;
+  madeIds: string[];
   offerRef: { current: (() => void) | null };
-  onRestore: (initial: EstimateFormInitial) => void;
+  onRestore: OnRestore;
   onClose: () => void;
 }) {
+  const router = useRouter();
   // 처음 한 번만 읽는다 — 이후 자동 저장이 같은 키에 써도 배너 내용은 그대로.
   const [found] = useState(() => {
-    const offer = resolveDraftOffer(readDraft(key), baseUpdatedAt);
+    const offer = resolveDraftOffer(readDraft(key), baseUpdatedAt, madeIds);
     return { offer, age: offer.status === "offer" ? formatDraftAge(offer.draft.savedAt) : "" };
   });
   const { offer } = found;
@@ -107,7 +115,11 @@ function DraftBanner({ draftKey: key, baseUpdatedAt, isEditing, offerRef, onRest
     if (offer.status !== "discard") return;
     clearDraftIfUnchanged(key, offer.savedAt); // 그 사이 폼이 새로 저장했으면 그건 남긴다
     if (offer.baseChanged) toast("저장된 견적이 바뀌어 이전 초안은 지웠어요", { id: "estimate-draft-stale" });
-  }, [offer, key]);
+    if (offer.alreadyMade) {
+      toast("지난번에 작성한 견적은 이미 저장되어 있어요", { id: "estimate-draft-made", duration: 8_000 });
+      router.refresh(); // 뒤로 가면 그 견적이 목록에 보이게 (응답이 끊겨 목록은 아직 옛 것)
+    }
+  }, [offer, key, router]);
 
   // 묻는 동안 폼에 새로 입력해 자동 저장이 이 키를 덮어쓰게 되면 = 새로 쓰기로 한 것.
   useEffect(() => {
@@ -134,7 +146,7 @@ function DraftBanner({ draftKey: key, baseUpdatedAt, isEditing, offerRef, onRest
 
   function restore() {
     offerRef.current = null;
-    onRestore(initial);
+    onRestore(initial, draft.submittedAs);
   }
 
   function discard() {

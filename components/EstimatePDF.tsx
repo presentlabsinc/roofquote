@@ -20,7 +20,7 @@ import {
 import type { Estimate, EstimateLineItem, Site } from "@prisma/client";
 import type { ScopeFlags, ConstructionType } from "@/lib/types";
 import { INSULATION_LABEL, MATERIAL_TYPES, SCOPE_LABELS, type InsulationType } from "@/lib/types";
-import { distributeMarginForDisplay, type DisplayLineItem, type MarginDistributionRatios } from "@/lib/calculations";
+import { cleanQty, distributeMarginForDisplay, type DisplayLineItem, type MarginDistributionRatios } from "@/lib/calculations";
 
 // ⚠️ Font sourcing — DO NOT use Google Fonts /s/ CSS-chunk URLs here.
 // Those URLs are dynamically subsetted woff2 files that only cover a
@@ -82,7 +82,7 @@ const C = {
 };
 
 const styles = StyleSheet.create({
-  page: { fontFamily: "Pretendard", fontSize: 10, padding: 0, color: C.text, backgroundColor: "#ffffff" },
+  page: { fontSize: 10, padding: 0, color: C.text, backgroundColor: "#ffffff" },
   body: { padding: 24, paddingTop: 0 },
 
   // — Header (dark navy)
@@ -262,29 +262,22 @@ interface DetailedLine { group: string; name: string; spec: string; qty: string;
  * 내부 EstimateLineItem 은 그대로 (snapshot 규칙 — 영업자가 in-app 에서는 분리해서 봄).
  * 고객 PDF 에서는 "강판" 한 줄로 보임 — 단가도 합산해서 ㎡당으로 재계산.
  */
-function mergePeFoamIntoMaterial<T extends EstimateLineItem>(items: T[]): T[] {
+export function mergePeFoamIntoMaterial<T extends EstimateLineItem>(items: T[]): T[] {
   const peFoamIdx = items.findIndex((i) => i.name?.includes("PE폼"));
   if (peFoamIdx < 0) return items;
-  // 메인 강판 라인 = 첫 material/㎡ 라인 중 PE폼 자신이 아닌 것
-  const mainIdx = items.findIndex((i, idx) =>
-    idx !== peFoamIdx && i.category === "material" && i.unit === "㎡"
-  );
-  if (mainIdx < 0) return items; // 강판 라인이 없으면 PE폼 그대로 둠
-  const peFoam = items[peFoamIdx];
+  // 강판 라인 = PE폼 바로 앞의 같은 면적 라인 (buildLines 가 그렇게 넣는다). 강판을 지운 견적이면 PE폼을 제 줄로 둔다 —
+  // 남은 첫 ㎡ 자재에 합치면 마감재·단열재의 단가가 틀리게 찍혔다.
+  const mainIdx = peFoamIdx - 1;
   const main = items[mainIdx];
+  const peFoam = items[peFoamIdx];
+  if (!main || main.category !== "material" || main.unit !== "㎡" || main.quantity !== peFoam.quantity) return items;
   const mergedTotal = main.total + peFoam.total;
   const mergedUnitPrice = main.quantity > 0
     ? Math.round(mergedTotal / main.quantity)
     : main.unitPrice;
   return items
     .filter((_, idx) => idx !== peFoamIdx)
-    .map((i, idx) => {
-      // 인덱스 재매핑 — peFoam 빠진 후 mainIdx 위치 보정
-      const adjustedMainIdx = mainIdx > peFoamIdx ? mainIdx - 1 : mainIdx;
-      return idx === adjustedMainIdx
-        ? { ...i, total: mergedTotal, unitPrice: mergedUnitPrice }
-        : i;
-    });
+    .map((i, idx) => (idx === mainIdx ? { ...i, total: mergedTotal, unitPrice: mergedUnitPrice } : i));
 }
 
 /**
@@ -338,23 +331,23 @@ function groupForDetailed(items: DisplayLineItem[]): DetailedLine[] {
       continue;
     }
     const group = item.category === "material" ? "자재공사" : "기타경비";
-    const qty = `${item.quantity}${item.unit ?? ""}`;
+    const qty = `${cleanQty(item.quantity)}${item.unit ?? ""}`;
     // Spec column: 단가/단위. 직접 금액을 고친 라인처럼 단가×수량이 금액과 안 맞으면 단가는 숨긴다
     // (고객이 계산해 보고 안 맞으면 신뢰 문제).
     const consistent = Math.abs(item.unitPrice * item.quantity - item.total) <= Math.max(1, item.total * 0.01);
     const spec = consistent && item.unitPrice > 0 && item.unit && item.unit !== "%" && item.unit !== "식"
       ? `${fmt(item.unitPrice)}/${item.unit}`
       : "—";
-    out.push({ group, name: customerName(item.name), spec, qty, amount: item.total });
+    out.push({ group, name: customerName(item.name) || "기타 항목", spec, qty, amount: item.total });
   }
   // Roll up labor into one line under 노무비 (already includes labor's share
   // of margin because distributeMarginForDisplay scaled it before us).
   if (laborItems.length) {
     const laborTotal = laborItems.reduce((s, i) => s + i.total, 0);
     // 인일 수량만 합산 (처마/덴조 '건' 같은 다른 단위를 섞지 않게).
-    const laborQty = laborItems
+    const laborQty = cleanQty(laborItems
       .filter((i) => i.category === "labor" && (i.unit ?? "").includes("일"))
-      .reduce((s, i) => s + i.quantity, 0);
+      .reduce((s, i) => s + i.quantity, 0));
     const qty = laborQty > 0 ? `${laborQty}인일` : "1식";
     out.push({ group: "노무비", name: "인건비 (기공·조공)", spec: "—", qty, amount: laborTotal });
   }
@@ -377,9 +370,10 @@ interface PaymentStage { label: string; percent: number; amount: number; }
  *   "계약금 30% / 잔금 70%"
  *   "계약금 30% · 계약 시 / 잔금 70% · 완공 시"
  *   "계약금 30% / 중도금 40% / 잔금 30%"
- * Returns null if parsing fails or no percentages found.
+ * Returns null if parsing fails, no percentages found, or they don't add up to 100% —
+ * 합이 100 이 아니면 카드의 금액이 적힌 % 와 어긋나므로 (마지막 단계가 나머지를 다 떠안았다) 쓴 문장 그대로 보여 준다.
  */
-function parsePaymentStages(terms: string, finalPrice: number): PaymentStage[] | null {
+export function parsePaymentStages(terms: string, finalPrice: number): PaymentStage[] | null {
   if (!terms) return null;
   const parts = terms.split(/\s*\/\s*/);
   const stages: PaymentStage[] = [];
@@ -396,7 +390,7 @@ function parsePaymentStages(terms: string, finalPrice: number): PaymentStage[] |
       amount: Math.round(finalPrice * percent / 100),
     });
   }
-  if (stages.length === 0) return null;
+  if (stages.length === 0 || Math.round(stages.reduce((s, x) => s + x.percent * 100, 0)) !== 100) return null;
   // 단계별 반올림 오차는 마지막 단계가 흡수 — 계약금+잔금이 최종 금액과 원 단위까지 일치.
   const allocated = stages.slice(0, -1).reduce((s, x) => s + x.amount, 0);
   stages[stages.length - 1].amount = finalPrice - allocated;
@@ -415,6 +409,8 @@ interface Props {
   /** 직인 이미지 — PDF 라우트가 미리 받아 검증한 버퍼 (없으면 '(인)' 표시). URL 을 직접 넘기지
    *  않는 이유: react-pdf 가 렌더 중 원격 fetch 에 실패하면 PDF 전체가 깨졌다. */
   sealImage?: { data: Buffer; format: "png" | "jpg" } | null;
+  /** 한자·기호가 있는 견적서면 보조 글꼴까지 — preparePdfText (lib/pdf-text) 가 정한다. */
+  fontFamily?: string | string[];
 }
 
 export function EstimatePDFDoc({
@@ -423,6 +419,7 @@ export function EstimatePDFDoc({
   detailLevel = "simple",
   marginRatios = { material: 0.5, labor: 0.25, profit: 0.25 },
   sealImage = null,
+  fontFamily = "Pretendard",
 }: Props) {
   const vatNote = estimate.vatIncluded ? "부가세 포함" : "부가세 별도";
   // 발행일 = 생성 또는 마지막 재발행(전체 수정) 시점. 구 견적은 생성일.
@@ -477,7 +474,7 @@ export function EstimatePDFDoc({
 
   return (
     <Document title={`견적서 - ${customer}`}>
-      <Page size="A4" style={styles.page}>
+      <Page size="A4" style={[styles.page, { fontFamily } as { fontFamily: string }]}>
         {/* ─── Header (dark navy) ─── */}
         <View style={styles.header}>
           <View>
@@ -510,7 +507,7 @@ export function EstimatePDFDoc({
         <View style={styles.topRow}>
           <View style={styles.topCol}>
             <Text style={styles.labelTiny}>고객명</Text>
-            <Text style={styles.valueLarge}>{`${customer} 님`}</Text>
+            <Text style={styles.valueLarge}>{!customer ? "고객님" : /님$/.test(customer) ? customer : `${customer} 님`}</Text>
             <Text style={styles.labelTinyTop}>공사위치</Text>
             <Text style={styles.valueRegular}>{address}</Text>
           </View>

@@ -5,6 +5,7 @@ import { COMPANY_NAME_REQUIRED, isCompanyNameFilled } from "@/lib/company";
 import { createEstimate } from "@/lib/estimate-create";
 import { InputError, parseEstimateBody } from "@/lib/estimate-input";
 import { SITE_NOT_FOUND } from "@/lib/messages";
+import { parseRequestId } from "@/lib/request-id";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { user, settings } = await requireUserAndSettings();
@@ -22,8 +23,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   let input;
+  let requestId;
   try {
-    input = parseEstimateBody(await req.json());
+    const body = await req.json();
+    input = parseEstimateBody(body);
+    requestId = parseRequestId(body.requestId);
   } catch (e) {
     if (e instanceof InputError) return NextResponse.json({ error: e.message }, { status: 400 });
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다" }, { status: 400 });
@@ -33,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // 금액이 저장 범위(32비트 정수)를 넘으면 InputError → 400 (이전엔 DB 오류로 500).
   let estimate;
   try {
-    estimate = await createEstimate({ userId: user.id, settings, site, input });
+    estimate = await createEstimate({ userId: user.id, settings, site, input, requestId });
   } catch (e) {
     if (e instanceof InputError) return NextResponse.json({ error: e.message }, { status: 400 });
     throw e;
