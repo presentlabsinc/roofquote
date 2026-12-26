@@ -100,7 +100,8 @@ export async function getOrCreatePricingSettings(userId: string) {
  */
 export async function requireUserAndSettings(redirectTo?: string) {
   const user = await requireUser(redirectTo);
-  const settings = await getOrCreatePricingSettings(user.id);
+  // 처리한 요청 번호는 화면이 쓰지 않는다 — 견적 폼에까지 실어 보내지 않게 (쓰는 곳은 lib/settings-request, 행을 잠그고 따로 읽는다).
+  const settings = { ...(await getOrCreatePricingSettings(user.id)), recentRequests: [] };
   return { user, settings };
 }
 

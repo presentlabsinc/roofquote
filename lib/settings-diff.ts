@@ -11,7 +11,7 @@ function same(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-/** base 에서 바꾼 칸만. 지운 칸은 null (단가 맵에서 지움 = 공장 기본값으로). */
+/** base 에서 바꾼 칸만. 지운 칸은 null (단가 맵에서 지움 = 앱 기본값으로). */
 export function changedEntries(mine: Entries, base: Entries): Entries {
   const out: Entries = {};
   for (const k of new Set([...Object.keys(base), ...Object.keys(mine)])) {
@@ -27,5 +27,23 @@ export function rebaseEntries<T extends Entries>(mine: T, base: Entries, server:
     if (mine[k] === undefined) delete out[k];
     else out[k] = mine[k];
   }
+  return out as T;
+}
+
+/** 품목별 맵(강판 유효폭·기성품 단가 등)이 든 설정 한 벌 — 맵은 통째로가 아니라 품목마다 비교하고 합친다. */
+export function changedSettings(mine: Entries, base: Entries, maps: readonly string[]): { values: Entries; mapChanges: Record<string, Entries> } {
+  const scalars = (e: Entries) => Object.fromEntries(Object.entries(e).filter(([k]) => !maps.includes(k)));
+  const mapChanges: Record<string, Entries> = {};
+  for (const k of maps) {
+    const changed = changedEntries((mine[k] ?? {}) as Entries, (base[k] ?? {}) as Entries);
+    if (Object.keys(changed).length > 0) mapChanges[k] = changed;
+  }
+  return { values: changedEntries(scalars(mine), scalars(base)), mapChanges };
+}
+
+/** `rebaseEntries` 를 설정 한 벌에 — 맵은 품목마다. */
+export function rebaseSettings<T extends Entries>(mine: T, base: Entries, server: T, maps: readonly string[]): T {
+  const out: Entries = rebaseEntries(mine, base, server);
+  for (const k of maps) out[k] = rebaseEntries((mine[k] ?? {}) as Entries, (base[k] ?? {}) as Entries, (server[k] ?? {}) as Entries);
   return out as T;
 }

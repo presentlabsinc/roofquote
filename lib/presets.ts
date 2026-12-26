@@ -26,6 +26,7 @@ export const PRESET_EXCLUDE = new Set<string>([
   "noticeText",
   "estimateNumberStart",
   "lastEstimateNumber",
+  "recentRequests",
   "baselineData",
   "activePresetId",
 ]);

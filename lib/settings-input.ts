@@ -17,7 +17,7 @@ import { settingLabel } from "./settings-labels";
 
 export class SettingsInputError extends Error {}
 
-const WRITE_FORBIDDEN = new Set(["id", "userId", "updatedAt", "createdAt", "baselineData", "lastEstimateNumber"]);
+const WRITE_FORBIDDEN = new Set(["id", "userId", "updatedAt", "createdAt", "baselineData", "lastEstimateNumber", "recentRequests"]);
 const MAX_NUMBER = 100_000_000_000;
 
 /** {key: number ≥ 0} 형태여야 하는 JSON 맵. */
@@ -41,6 +41,8 @@ function settingsFields(): Map<string, FieldMeta> {
   return cachedFields;
 }
 
+const isUsable = (n: number) => Number.isFinite(n) && n >= 0 && n <= MAX_NUMBER;
+
 function cleanNumericMap(name: string, v: unknown): Record<string, number> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) {
     throw new SettingsInputError(`${settingLabel(name)} 형식이 올바르지 않습니다`);
@@ -48,7 +50,7 @@ function cleanNumericMap(name: string, v: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [k, raw] of Object.entries(v as Record<string, unknown>).slice(0, 500)) {
     const n = typeof raw === "number" ? raw : Number(raw);
-    if (!Number.isFinite(n) || n < 0 || n > MAX_NUMBER) continue; // 잘못된 항목은 버림 (= 공장 기본)
+    if (!isUsable(n)) continue; // 잘못된 항목은 버림 (= 앱 기본값) — 화면이 방금 보낸 값은 mergeMapChanges 가 먼저 거절한다
     if (name === "roofShapeLossRates" && n > 1) throw new SettingsInputError(`지붕 형태별 ${LOSS_RATE_RANGE}`);
     out[k.slice(0, 100)] = n;
   }
@@ -69,7 +71,7 @@ function cleanCatalogDefaults(v: unknown): Record<string, Record<string, unknown
     if (c.mode === "simple" || c.mode === "detailed") clean.mode = c.mode;
     if (["percent", "perSqm", "perM", "total"].includes(String(c.simpleType))) clean.simpleType = c.simpleType;
     const sv = Number(c.simpleValue);
-    if (c.simpleValue !== undefined && Number.isFinite(sv) && sv >= 0 && sv <= MAX_NUMBER) clean.simpleValue = sv;
+    if (c.simpleValue !== undefined && isUsable(sv)) clean.simpleValue = sv;
     out[group.slice(0, 50)] = clean;
   }
   return out;
@@ -80,7 +82,7 @@ function cleanCatalogDefaults(v: unknown): Record<string, Record<string, unknown
  * 잘못된 값은 SettingsInputError. 프리셋 스냅샷처럼 신뢰도 낮은 입력은 lenient=true 로
  * 잘못된 키를 조용히 버린다 (옛 프리셋이 없어진 컬럼을 품고 있어도 활성화가 실패하지 않게).
  */
-export function sanitizeSettingsData(raw: unknown, opts: { lenient?: boolean; allowActivePreset?: boolean } = {}): Record<string, unknown> {
+export function sanitizeSettingsData(raw: unknown, opts: { lenient?: boolean } = {}): Record<string, unknown> {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     if (opts.lenient) return {};
     throw new SettingsInputError("요청 형식이 올바르지 않습니다");
@@ -89,7 +91,7 @@ export function sanitizeSettingsData(raw: unknown, opts: { lenient?: boolean; al
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (WRITE_FORBIDDEN.has(key)) continue;
-    if (key === "activePresetId" && !opts.allowActivePreset) continue;
+    if (key === "activePresetId") continue;
     const meta = fields.get(key);
     if (!meta) continue; // 모르는 키 (구 컬럼 포함) → 버림
     try {
@@ -106,8 +108,9 @@ export function sanitizeSettingsData(raw: unknown, opts: { lenient?: boolean; al
 }
 
 /**
- * 설정 화면이 보낸 `mapChanges`({ 맵: { 키: 값 | null } })를 **지금 저장된** 맵에 합친다 — null 은 지움(= 공장 기본값).
+ * 설정 화면이 보낸 `mapChanges`({ 맵: { 키: 값 | null } })를 **지금 저장된** 맵에 합친다 — null 은 지움(= 앱 기본값).
  * 맵을 통째로 받으면 그새 다른 화면에서 바꾼 품목 단가가 옛 값으로 되돌아간다 (2026-12-25).
+ * 못 쓰는 값은 거절한다 — 버리면 저장했다고 하면서 친 값이 말없이 옛 값으로 돌아간다.
  */
 export function mergeMapChanges(current: Record<string, unknown>, raw: unknown): Record<string, unknown> {
   if (typeof raw !== "object" || raw === null) return {};
@@ -117,8 +120,10 @@ export function mergeMapChanges(current: Record<string, unknown>, raw: unknown):
     if (typeof changes !== "object" || changes === null) continue;
     const next = { ...(current[map] as Record<string, unknown> | null) };
     for (const [k, v] of Object.entries(changes as Record<string, unknown>)) {
-      if (v === null) delete next[k];
-      else next[k] = v;
+      if (v === null) { delete next[k]; continue; }
+      const n = map === "catalogDefaults" ? (v as { simpleValue?: unknown }).simpleValue : v;
+      if (n !== undefined && !isUsable(Number(n))) throw new SettingsInputError(`${settingLabel(map)} 값이 범위를 벗어났습니다`);
+      next[k] = v;
     }
     merged[map] = next;
   }

@@ -42,6 +42,7 @@ export function BottomNav() {
   // Focused task flows — 화면 아래에 제출 단추가 있다 (StickySubmit).
   if (
     pathname === "/sites/new" ||
+    pathname === "/settings/start" ||
     pathname.endsWith("/estimates/new") ||
     pathname.endsWith("/estimates/quick")
   ) return null;

@@ -1,79 +1,42 @@
 "use client";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, Upload, X } from "lucide-react";
+import { Upload, X } from "lucide-react";
 import type { PricingSettings } from "@prisma/client";
-import { MATERIAL_EFFECTIVE_WIDTH_MM, ROOF_SHAPES, type MaterialType } from "@/lib/types";
-import { convertMPriceToSqmPrice, lossRateForRoofShape } from "@/lib/calculations";
-import { CATALOG_CATEGORIES, DEFAULT_CATALOG, defaultGroupModes, groupCatalog } from "@/lib/catalog";
+import { MATERIAL_EFFECTIVE_WIDTH_MM } from "@/lib/types";
+import { convertMPriceToSqmPrice } from "@/lib/calculations";
+import { CATALOG_CATEGORIES, DEFAULT_CATALOG, groupCatalog } from "@/lib/catalog";
 import { cleanCompanyName, formatBizNo, formatPhone, formatWhileTyping, isCompanyNameFilled } from "@/lib/company";
 import { DEFAULT_NOTICE_TEXT, FACTORY_DEFAULTS } from "@/lib/defaults";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
-import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
-import { newPresetNameProblem } from "@/lib/preset-name";
-import { changedEntries, rebaseEntries } from "@/lib/settings-diff";
+import { ApiError, jsonInit, toastError } from "@/lib/api-client";
+import { isClientViewOn, useClientView } from "@/lib/client-view";
+import { NETWORK_ERROR, PRESET_NOT_FOUND } from "@/lib/messages";
+import { autoPresetName, newPresetNameProblem, presetNameProblem } from "@/lib/preset-name";
+import type { PriceList, SettingsState } from "@/lib/price-list";
+import { newRequestId } from "@/lib/request-id";
+import { isRecentSave, savedAtText } from "@/lib/saved-at";
+import {
+  ACCESSORY_FLAT_ROWS, ACCESSORY_SPEC_ROWS, BENDING_ROWS, boxChanges, COMPANY_KEYS, copyKeys, FIELD_SECTIONS, GROUP_DEFAULT_ROWS,
+  INSULATION_ROWS, isAppDefault, LIST_BOXES, ROOF_LOSS_ROWS, SETTING_MAPS, STEEL_ROWS, SUBSTRUCTURE_ROWS, THICKNESS_ROWS,
+  type BoxChange, type SettingMap, type SettingValues, type Tier,
+} from "@/lib/setting-boxes";
+import { changedSettings, rebaseSettings } from "@/lib/settings-diff";
 import { uploadSeal } from "@/lib/upload-photo";
-
-// 강판 자재별 단가 카드에 표시할 자재 + 해당 m당 단가 키 매핑.
-const STEEL_PRICE_KEYS: { type: MaterialType; label: string; key: string }[] = [
-  { type: "slate",           label: "S골 / 슬레이트",   key: "materialPriceSlatePerM" },
-  { type: "zinc250",         label: "징크250",          key: "materialPriceZinc250PerM" },
-  { type: "v250",            label: "V250",             key: "materialPriceV250PerM" },
-  { type: "generalTile",     label: "일반기와형",       key: "materialPriceGeneralTilePerM" },
-  { type: "traditionalTile", label: "전통기와형",       key: "materialPriceTraditionalTilePerM" },
-  { type: "realZinc",        label: "징크 / 리얼징크",  key: "materialPriceRealZincPerM" },
-  { type: "parapet",         label: "파라펫",           key: "materialPriceParapetPerM" },
-  { type: "overlayPanel",    label: "덧방용 강판",      key: "materialPriceOverlayPanelPerM" },
-  { type: "tambour",         label: "템바징크 (미정)",  key: "materialPriceTambourPerM" },
-];
-
-// 부자재 단가 — 한 카드에 통합.
-//  - spec: 규격(3m/5m) 기성품. [규격 길이]+[규격당 가격] → m당 환산. priceKey 엔 m당 저장.
-//  - flat: 규격 없는 단순 단가 (처마 m당, 엔드캡 개당). priceKey 단가 그대로.
-// 용마루 규격 단가 행 제거 (2026-06-12): finishingMethods 도입으로 ridgePricePerM 은
-// 엔진 미사용 — 절곡 모드는 절곡 단가, 기성품 모드는 카탈로그(천보가) 사용.
-// 처마 마감(eavePricePerM) 행도 제거 — 처마는 건당 시공(denjo)으로 재정의되어 미사용.
-const ACCESSORY_SPEC_KEYS: { lenKey: string; priceKey: string; label: string; defaultLenMm: number }[] = [
-  { lenKey: "gutter", priceKey: "gutterPricePerM", label: "물받이",  defaultLenMm: 5000 },
-];
-const ACCESSORY_FLAT_KEYS: { priceKey: string; label: string; unit: string }[] = [
-  { priceKey: "endCapPrice",   label: "엔드캡",   unit: "원/개" },
-];
-
-// 절곡 부재 — 넓이mm 입력 → 3m당 가격 = 넓이 × 절곡단가 미리보기. (절곡은 3m 단위 가공이라 3m당이 직관적.)
-const BENDING_PART_KEYS: { key: string; label: string }[] = [
-  { key: "bendingWidthRidge",     label: "용마루" },
-  { key: "bendingWidthEave",      label: "처마" },
-  { key: "bendingWidthCap",       label: "두겁" },
-  { key: "bendingWidthMishi",     label: "미시" },
-  { key: "bendingWidthFlashing",  label: "프래싱" },
-  { key: "bendingWidthFascia",    label: "페이샤/후레싱" },
-  { key: "bendingWidthValley",    label: "회침" },
-  { key: "bendingWidthSnowGuard", label: "눈방지턱" },
-];
-
-// 공장 기본값 — lib/defaults.ts FACTORY_DEFAULTS 가 유일한 출처 (신규 계정 생성·프리셋 복원과 공유).
-// JSON override 맵들은 values 가 아니라 별도 state 로 관리하므로 여기선 뺀다.
-/** 객체에서 키 하나를 뺀 사본 (빈 칸 = 공장 기본으로 되돌릴 때). */
-function omitKey<T extends Record<string, unknown>>(obj: T, key: string): T {
-  const next = { ...obj };
-  delete next[key];
-  return next;
-}
-
-const JSON_OVERRIDE_KEYS = [
-  "materialWidths", "accessoryLengths", "insulationUnitAreas",
-  "catalogDefaults", "catalogPrices", "thicknessMultipliers", "roofShapeLossRates",
-] as const;
-const SCALAR_FACTORY_DEFAULTS = Object.fromEntries(
-  Object.entries(FACTORY_DEFAULTS).filter(([k]) => !(JSON_OVERRIDE_KEYS as readonly string[]).includes(k)),
-) as Omit<typeof FACTORY_DEFAULTS, (typeof JSON_OVERRIDE_KEYS)[number]>;
+import { useLeaveWarning } from "@/lib/use-leave-warning";
+import { useMountedRef } from "@/lib/use-mounted";
+import {
+  dismissSwitchToast, openScreen, requestStatus, send, setOpenScreen, setSwitchToast, settle, tell, tellStopped, useButtonLabel, useRequestStatus,
+} from "./requests";
+import {
+  APP_DEFAULT_NAME, BottomSheet, ChangeRows, changedElsewhere, listIn, ListMenu, NameDialog, PriceListCard, SavedMark, SavedTexts, SaveBar,
+  SheetButton, sinceThen, UNNAMED_NAME, usingName, type ListChoice,
+} from "./PriceLists";
 
 const DEFAULTS = {
   companyName: "",
@@ -84,551 +47,519 @@ const DEFAULTS = {
   bankAccount: "",
   noticeText: DEFAULT_NOTICE_TEXT,
   estimateNumberStart: 1,
-  ...SCALAR_FACTORY_DEFAULTS,
+  ...FACTORY_DEFAULTS,
   // 로스율 적용 모드 — "auto" (지붕형태별 자동) | "manual" (디폴트값 항상)
   lossRateMode: "auto" as "auto" | "manual",
 };
-
-/** 단가표(프리셋)에 속하지 않는 값 — 회사 정보·안내 문구·견적번호. */
-const NON_PRICING_KEYS = new Set([
-  "companyName", "companyPhone", "companyAddress", "businessRegistrationNumber",
-  "sealImageUrl", "bankAccount", "noticeText", "estimateNumberStart",
-]);
-function sameValue(a: unknown, b: unknown): boolean {
-  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-9;
-  return a === b;
-}
-
-type MapKey = (typeof JSON_OVERRIDE_KEYS)[number];
-/** 설정 화면이 다루는 값 전부 — 칸 하나짜리(values)와 품목별 단가 맵(maps). */
-type FormSnapshot = { values: Record<string, unknown>; maps: Record<MapKey, Record<string, unknown>> };
+/** 설정 화면이 다루는 값 전부 — 칸 하나짜리와 품목별 맵(SETTING_MAPS)이 한 객체에. */
+type FormValues = typeof DEFAULTS;
 
 /** PricingSettings 행 → 화면 값 (처음 열 때와 저장한 뒤에 같은 규칙으로). */
-function snapshotOf(row: PricingSettings | null): FormSnapshot {
-  // 저장된 값 우선, 없는 필드(새로 생긴 컬럼)는 공장 기본값.
-  const dv = (row ?? {}) as unknown as Record<string, unknown>;
+function formOf(row: PricingSettings): FormValues {
+  // 저장된 값 우선, 없는 필드(새로 생긴 컬럼)는 앱 기본값.
+  const dv = row as unknown as Record<string, unknown>;
   const values: Record<string, unknown> = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) {
     if (dv[k] !== null && dv[k] !== undefined) values[k] = dv[k];
   }
-  if (row) {
-    // 선택 입력 문자열은 빈 칸으로. 안내 문구도 비운 상태를 존중 — 기본 문구로 되살리지 않는다
-    // (이전엔 지운 A/S 문구가 다음 저장 때 조용히 부활했다).
-    for (const k of ["companyPhone", "companyAddress", "businessRegistrationNumber", "sealImageUrl", "bankAccount", "noticeText"]) {
-      values[k] = (dv[k] as string | null | undefined) ?? "";
-    }
-    // 예전 계정의 회사명 칸에는 안내 문장이 진짜 글자로 들어 있다 — 빈 칸 + 회색 예시로 보여 준다.
-    values.companyName = cleanCompanyName(row.companyName);
-    values.lossRateMode = dv.lossRateMode === "manual" ? "manual" : "auto";
+  // 선택 입력 문자열은 빈 칸으로. 안내 문구도 비운 상태를 존중 — 기본 문구로 되살리지 않는다
+  // (이전엔 지운 A/S 문구가 다음 저장 때 조용히 부활했다).
+  for (const k of ["companyPhone", "companyAddress", "businessRegistrationNumber", "sealImageUrl", "bankAccount", "noticeText"]) {
+    values[k] = (dv[k] as string | null | undefined) ?? "";
   }
-  // JSON 맵 — 비면 코드 기본값.
-  const maps = Object.fromEntries(JSON_OVERRIDE_KEYS.map((k) => [k, dv[k] ?? {}])) as FormSnapshot["maps"];
-  return { values, maps };
+  // 예전 계정의 회사명 칸에는 안내 문장이 진짜 글자로 들어 있다 — 빈 칸 + 회색 예시로 보여 준다.
+  values.companyName = cleanCompanyName(row.companyName);
+  values.lossRateMode = dv.lossRateMode === "manual" ? "manual" : "auto";
+  return values as FormValues;
 }
 
-type FieldDef = { key: keyof typeof DEFAULTS; label: string; unit?: string; step?: number; pct?: boolean };
-
 /**
- * 설정 섹션 — 변경 빈도 3계층으로 정렬.
- *   tier 1 회사 정보 (1회 설정) — 맨 위 (정체성)
- *   tier 2 견적 기본 정책 (자주 조정) — 마진/로스율/VAT/견적번호
- *   tier 3 단가표 (거의 고정) — 자재/하지/절곡/소모품/스틸방수/노무·장비·운송
- *
- * `tier` 값이 바뀌는 첫 섹션 앞에 구분선이 렌더링됨.
- * 특수 카드(직인+안내문구 / 마진분배 / 정책토글)는 특정 섹션 뒤에 끼워넣음 (render 참고).
+ * 서버에 저장된 값 — 예전 안내 문장이 붙어 저장된 회사명은 떼고 보여 주지만 서버엔 아직 옛 값이다. '저장 안 한 변경'으로 남긴다.
+ * 안내 문장이 섞인 경우만 — 끝에 붙은 빈칸 정도는 고친 것으로 치지 않는다 (안 만졌는데 이탈 경고가 떴다).
  */
-type Tier = "company" | "policy" | "price";
-const FIELDS: { section: string; emoji: string; tier: Tier; items: FieldDef[] }[] = [
-  // ─── tier 1: 회사 정보 ───
-  {
-    section: "회사 정보",
-    emoji: "🏢",
-    tier: "company",
-    items: [
-      { key: "companyName", label: "회사명" },
-      { key: "companyPhone", label: "대표 연락처" },
-      { key: "companyAddress", label: "회사 주소" },
-      { key: "businessRegistrationNumber", label: "사업자등록번호" },
-      { key: "bankAccount", label: "입금 계좌" },
-    ],
-  },
-  // ─── tier 2: 견적 기본 정책 ───
-  {
-    section: "마진",
-    emoji: "💰",
-    tier: "policy",
-    items: [
-      { key: "defaultMarginRate", label: "기본 마진율 (매출 대비)", unit: "%", step: 0.01, pct: true },
-    ],
-  },
-  {
-    section: "견적 기본값",
-    emoji: "📋",
-    tier: "policy",
-    items: [
-      { key: "defaultLossRate", label: "기본 자재 로스율", unit: "%", step: 0.01, pct: true },
-      { key: "defaultWorkerCount", label: "기본 작업 인원", unit: "명" },
-      // 작업일수 자동 제안: max(2, ceil(면적 ÷ N)) — 샘플 실측 90㎡/일 기준.
-      { key: "workDaysAreaDivisor", label: "작업일수 자동 기준 (㎡/일)", unit: "㎡" },
-      // 지붕 둘레 역산용: 시공면적 ÷ 이 비율 = 건물면적 (경사+처마 몫).
-      { key: "constructionToBuildingRatio", label: "시공면적 ÷ 건물면적 비", unit: "", step: 0.1 },
-      // 견적 번호 시작값 — 새 견적 번호 = max(시작값, 올해 가장 큰 번호 + 1). 삭제해도 번호 재사용 안 함.
-      { key: "estimateNumberStart", label: "견적 번호 시작값 (연도-번호)", unit: "" },
-    ],
-  },
-  // ─── tier 3: 단가표 ───
-  // 단가표 첫 섹션("하지 작업 단가") 직전에 전용 카드 2개 렌더 (render 참고):
-  //   ① 강판 자재별 단가 (SteelSheetPricingCard, PE폼 포함)
-  //   ② 부자재 단가 (AccessoryPricingCard — 용마루/물받이 규격환산 + 처마/엔드캡 단순단가 통합)
-  {
-    // items 비움 — 하지는 SubstructurePricingCard(개당단가 × 개/㎡ 환산)로 렌더.
-    // 이 섹션은 단가표 tier 의 첫 항목이라 tier 구분선 + 강판/부자재/하지 카드의 앵커.
-    section: "하지 작업 단가",
-    emoji: "🪵",
-    tier: "price",
-    items: [],
-  },
-  // 절곡(단가+부재 넓이) + 소모품(스크류+실리콘) + 단열재는 전용 카드로 "스틸방수 단가" 섹션 직전 렌더 (render 참고).
-  {
-    section: "스틸방수 단가",
-    emoji: "🟦",
-    tier: "price",
-    items: [
-      { key: "stainlessDrainPricePerM", label: "스테인리스 배수로 m당", unit: "원" },
-      { key: "downspoutUnitPrice", label: "선홈통 (개당)", unit: "원" },
-      { key: "drainHolePrice", label: "새 배수구 타공 (개당)", unit: "원" },
-      { key: "drainageWorkCost", label: "배수구 처리 (식)", unit: "원" },
-      // 두겁 절곡은 절곡 단가 그룹(bendingWidthCap)으로 계산 — capBendingPricePerM 은 레거시라 UI에서 제거.
-    ],
-  },
-  {
-    // 엔진이 폴백으로 쓰는 단가 — 화면에 없어서 바꿀 수 없던 것 (2026-09-28).
-    section: "기타 자재 단가",
-    emoji: "🧱",
-    tier: "price",
-    items: [
-      { key: "materialPricePerSqm", label: "템바징크 (㎡당 — m당 단가가 0일 때)", unit: "원" },
-      { key: "insulationPricePerSqm", label: "기타 단열재 (㎡당)", unit: "원" },
-    ],
-  },
-  {
-    section: "노무비",
-    emoji: "👷",
-    tier: "price",
-    items: [
-      { key: "dailyWage", label: "1인 1일 인건비", unit: "원" },
-      { key: "mealCostPerPersonMeal", label: "식대·간식 (1인 1일)", unit: "원" },
-      { key: "lodgingCostPerPersonNight", label: "숙박 (1인 1박)", unit: "원" },
-      // 경비 — 팀 경비(잡비) + 제경비(산재·고용보험, 노무비 대비 %).
-      { key: "teamExpenseAmount", label: "팀 경비 (잡비)", unit: "원" },
-      { key: "insuranceRateOfLabor", label: "제경비 (노무비 대비)", unit: "%", step: 0.01, pct: true },
-      // 철거는 인건이라 노무비. (폐기물은 트럭 운반이라 장비·운송으로.)
-      { key: "removalPricePerSqm", label: "철거 ㎡당", unit: "원" },
-      // 처마/덴조 — 건당 시공 (대부분 인건). 후레싱 등 자재는 별도.
-      { key: "denjoPricePerUnit", label: "처마/덴조 시공 (건당)", unit: "원" },
-    ],
-  },
-  {
-    section: "장비·운송 단가",
-    emoji: "🚚",
-    tier: "price",
-    items: [
-      { key: "skyliftDailyCost", label: "스카이차 1일", unit: "원" },
-      { key: "ladderTruckDailyCost", label: "사다리차 1일", unit: "원" },
-      { key: "scaffoldPricePerSqmDay", label: "비계 ㎡·일당", unit: "원" },
-      // 비계 면적을 비워 두면 일당 고정가로 계산 (엔진 폴백).
-      { key: "scaffoldDailyCost", label: "비계 1일 (면적 미입력 시)", unit: "원" },
-      { key: "baseTransportCost", label: "기본 운송비", unit: "원" },
-      // 폐기물은 트럭 운반비라 장비·운송.
-      { key: "wasteDisposalCost", label: "폐기물 처리비 (트럭 1차당)", unit: "원" },
-    ],
-  },
-];
+function savedOf(row: PricingSettings): FormValues {
+  const values = formOf(row);
+  return values.companyName && !isCompanyNameFilled(row.companyName) ? { ...values, companyName: row.companyName } : values;
+}
+
+/** 회사 정보 칸만 `from` 의 값으로 — 단가표를 바꿔도 저장 안 한 회사 정보는 화면에 남는다. */
+const withCompanyOf = (target: FormValues, from: FormValues): FormValues => copyKeys(target, from, COMPANY_KEYS);
+
+/** 바꾼 칸을 설정 저장의 본문으로. */
+const flat = ({ values, mapChanges }: ReturnType<typeof changedSettings>) => ({ ...values, mapChanges });
 
 /** 계층 구분선 라벨 — 각 tier 의 첫 섹션 앞에 표시. */
 const TIER_LABELS: Record<Tier, string> = {
   company: "",                     // 맨 위라 라벨 생략
   policy: "견적 기본 정책 · 자주 조정",
-  price: "단가표 · 한 번 설정하면 거의 고정",
+  price: "자재·인건비·장비 단가 · 한 번 맞추면 거의 그대로",
 };
 
-interface Props {
-  defaultValues: PricingSettings | null;
-  presets?: { id: string; name: string }[];
-  activePresetId?: string | null;
+/** 이름 오류 토스트 — 고쳐서 저장하면 치운다. */
+const NAME_PROBLEM = "list-name-problem";
+type Naming = { kind: "new" } | { kind: "rename" | "copy"; id: string };
+type SheetView =
+  | { kind: "changes" }
+  | { kind: "compare" | "switch"; choice: ListChoice }
+  | { kind: "menu"; id: string };
+
+const changedAt = (state: SettingsState) => new Date(state.updatedAt).getTime();
+/** 그 상태에서는 띄워 둘 까닭이 없는 시트 — 지워진 단가표의 것, 이미 쓰는 단가표를 [쓰기]. */
+function isOver(view: SheetView, state: SettingsState): boolean {
+  if (view.kind === "changes") return false;
+  const id = view.kind === "menu" ? view.id : view.choice.id;
+  if (id !== null && !listIn(state, id)) return true;
+  return view.kind !== "menu" && id === state.activePresetId && (id !== null || isAppDefault(state));
 }
 
-export function SettingsForm({ defaultValues, presets = [], activePresetId = null }: Props) {
+interface Props {
+  initial: SettingsState;
+  /** 서버가 화면을 그린 시각 — "오늘 14:20" 이 서버와 폰에서 같게. */
+  now: number;
+}
+
+export function SettingsForm({ initial, now: openedAt }: Props) {
   const router = useRouter();
-  const [saving, setSaving] = useState(false);
+  const mounted = useMountedRef();
+  const { busy, unknown } = useRequestStatus();
+  const saveLabel = useButtonLabel("저장");
+  const [now, setNow] = useState(openedAt);
 
-  // ── 프리셋 (활성 프리셋 모델) ──
-  const [presetList, setPresetList] = useState(presets);
-  const [activeId, setActiveId] = useState<string | null>(activePresetId);
-  // 서버의 활성 프리셋(우리가 아는 한) — '공장 기본값'을 불러오면 activeId 는 비지만 서버는 저장해야 바뀐다.
-  const [serverPresetId, setServerPresetId] = useState<string | null>(activePresetId);
-  const [factoryLoaded, setFactoryLoaded] = useState(false);
-  const activeName = presetList.find((p) => p.id === activeId)?.name ?? null;
-  const [pickerOpen, setPickerOpen] = useState(false);
-  // naming UI: "first" = 활성 프리셋 없을 때 첫 저장, "saveAs" = 다른 이름으로 저장
-  const [naming, setNaming] = useState<null | "first" | "saveAs">(null);
-  const [nameInput, setNameInput] = useState("");
-  const [initial] = useState(() => snapshotOf(defaultValues));
-  const [values, setValues] = useState(initial.values as typeof DEFAULTS);
+  /** 이 화면이 아는 서버 상태 — 언제나 서버가 준 것 그대로. 여기서 바뀐 칸만 저장한다. */
+  const [server, setServer] = useState(initial);
+  const [form, setForm] = useState(() => formOf(initial));
+  const saved = useMemo(() => savedOf(server), [server]);
 
-  function setField<K extends keyof typeof DEFAULTS>(key: K, val: (typeof DEFAULTS)[K]) {
-    setValues((v) => ({ ...v, [key]: val }));
+  function setField(key: string, val: unknown) {
+    setForm((v) => ({ ...v, [key]: val }));
   }
-
-  // 자재별 유효폭(mm) override — JSON 맵이라 values 와 별도 state. 비면 코드 상수 폴백.
-  const [materialWidths, setMaterialWidths] = useState(initial.maps.materialWidths as Record<string, number>);
-  function setWidth(materialType: string, mm: number) {
-    setMaterialWidths((w) => ({ ...w, [materialType]: mm }));
-  }
-
-  // 부자재 규격 길이(mm) override — 비면 ACCESSORY_SPEC_KEYS defaultLenMm 폴백.
-  const [accessoryLengths, setAccessoryLengths] = useState(initial.maps.accessoryLengths as Record<string, number>);
-  function setAccLen(lenKey: string, mm: number) {
-    setAccessoryLengths((m) => ({ ...m, [lenKey]: mm }));
-  }
-
-  // 단열재 제품별 단위(롤/판) 면적 ㎡ override.
-  const [insulationUnitAreas, setInsulationUnitAreas] = useState(initial.maps.insulationUnitAreas as Record<string, number>);
-  function setInsArea(typeKey: string, area: number) {
-    setInsulationUnitAreas((m) => ({ ...m, [typeKey]: area }));
-  }
-
-  // ── 2026-07-09 "모든 노브 개방" — JSON override 4종 (비면 코드 기본값) ──
-  // 추가 자재 그룹 심플 기본값 — { finishing: {simpleValue}, ... }. 유형별 built-in 위에 병합.
-  const [catalogGroupDefaults, setCatalogGroupDefaults] = useState(initial.maps.catalogDefaults as Record<string, { simpleValue?: number }>);
-  // 카탈로그 아이템 단가 — { itemKey: price }. 기성품 자동 라인 + 상세 모드에 적용.
-  const [catalogPrices, setCatalogPrices] = useState(initial.maps.catalogPrices as Record<string, number>);
-  // 두께 배수 — { "0.4": 0.92, "0.5": 1.08, "0.6": 1.22 }. 0.45 = 기준 1.0 고정.
-  const [thicknessMultipliers, setThicknessMultipliers] = useState(initial.maps.thicknessMultipliers as Record<string, number>);
-  // 지붕형태별 자동 로스율 — { gable: 0.07, ... }.
-  const [roofShapeLossRates, setRoofShapeLossRates] = useState(initial.maps.roofShapeLossRates as Record<string, number>);
-
-  // ── 저장 안 한 변경 추적 — 프리셋 전환·페이지 이탈 시 경고 ──
-  const current: FormSnapshot = {
-    values,
-    maps: { materialWidths, accessoryLengths, insulationUnitAreas, catalogDefaults: catalogGroupDefaults, catalogPrices, thicknessMultipliers, roofShapeLossRates },
-  };
-  /** 이 화면이 아는 서버 값 — 여기서 바뀐 칸만 저장한다. */
-  const [saved, setSaved] = useState<FormSnapshot>(() => {
-    // 예전 안내 문장이 붙어 저장된 회사명은 떼고 보여 주지만 서버엔 아직 옛 값이다 — '저장 안 한 변경'으로 시작한다.
-    // 안내 문장이 섞인 경우만 — 끝에 붙은 빈칸 정도는 고친 것으로 치지 않는다 (안 만졌는데 이탈 경고가 떴다).
-    const stored = defaultValues?.companyName ?? "";
-    if (!initial.values.companyName || isCompanyNameFilled(stored)) return initial;
-    return { ...initial, values: { ...initial.values, companyName: stored } };
-  });
-  const changedValues = changedEntries(current.values, saved.values);
-  const changedMaps = Object.fromEntries(
-    JSON_OVERRIDE_KEYS.map((k) => [k, changedEntries(current.maps[k], saved.maps[k])] as const).filter(([, c]) => Object.keys(c).length > 0),
-  );
-  const dirty = Object.keys(changedValues).length > 0 || Object.keys(changedMaps).length > 0;
-  // 의도한 새로고침(프리셋 전환·되돌리기) 직전에 켠다 — setState 는 새로고침 전에 반영되지 않아
-  // 경고가 그대로 떴다.
-  const leavingRef = useRef(false);
-  useEffect(() => {
-    if (!dirty) return;
-    // 새로고침·탭 닫기
-    const warn = (e: BeforeUnloadEvent) => {
-      if (leavingRef.current) return;
-      e.preventDefault();
-      e.returnValue = ""; // 구형 Safari·Chrome 은 이게 있어야 경고를 띄운다
-    };
-    // 앱 안 이동 (하단 탭·뒤로 링크) — beforeunload 가 안 뜨는 클라이언트 라우팅이라 따로 막는다.
-    const guardLinks = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
-      const url = new URL(a.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
-      if (!confirm("저장하지 않은 변경이 있습니다. 이 화면을 나가면 사라집니다. 나갈까요?")) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener("beforeunload", warn);
-    document.addEventListener("click", guardLinks, true);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      document.removeEventListener("click", guardLinks, true);
-    };
-  }, [dirty]);
-
-  // 활성 프리셋 없이 저장된 단가가 공장 기본값과 다른지 — "공장 기본값"이라고 잘못 표시하지 않고,
-  // 프리셋을 불러오면 이 값이 덮어써진다는 걸 알리기 위해.
-  const savedIsFactory = Object.values(saved.maps).every((m) => Object.keys(m).length === 0) &&
-    Object.entries(DEFAULTS).every(([k, d]) => NON_PRICING_KEYS.has(k) || sameValue(saved.values[k], d));
-  const unnamedLabel = savedIsFactory ? "공장 기본값" : "저장된 단가 (이름 없음)";
-
-  /**
-   * **바꾼 칸만** 라이브 PricingSettings 에 저장하고, 화면을 서버 값으로 맞춘다 (lib/settings-diff). 전부 보내면
-   * 먼저 열어 둔 화면이 다른 화면에서 바꾼 단가를 옛 값으로 되돌린다. 서버의 활성 프리셋과, 다른 화면에서 바뀐 값이
-   * 있으면 그 안내(`note`)를 돌려준다 — 화면의 숫자가 바뀌고 단가표에도 그 값이 담기므로 꼭 알린다.
-   * 실패 시 서버 메시지를 담아 throw. `newPresetName` 이 못 쓰는 이름이면 서버가 단가도 저장하지 않는다.
-   */
-  async function saveLive(newPresetName?: string): Promise<{ presetId: string | null; note?: string }> {
-    const sent = current;
-    // 공장 기본값을 불러왔으면 단가 전부 — 이 화면이 모르는 새 다른 화면에서 바뀐 단가까지 공장값으로.
-    const factoryPricing = factoryLoaded
-      ? { ...Object.fromEntries(Object.entries(sent.values).filter(([k]) => !NON_PRICING_KEYS.has(k))), ...sent.maps }
-      : { mapChanges: changedMaps };
-    const res = await apiFetch("/api/settings", jsonInit("POST", {
-      ...changedValues,
-      ...factoryPricing,
-      basePresetId: serverPresetId,
-      ...(newPresetName !== undefined ? { newPresetName } : {}),
-      // 활성 프리셋이 없는 상태(공장 기본값을 불러온 경우 포함)로 저장하면 서버의 활성 프리셋도
-      // 해제한다 — 안 그러면 다음 [저장]이 예전 활성 프리셋을 공장값으로 조용히 덮어썼다.
-      ...(activeId === null ? { activePresetId: null } : {}),
-    }), "저장에 실패했습니다");
-    const row = (await res.json()) as PricingSettings;
-    const server = snapshotOf(row);
-
-    // 저장하는 사이 더 친 칸은 그대로 두고 나머지는 서버 값으로.
-    setSaved(server);
-    setServerPresetId(row.activePresetId);
-    setFactoryLoaded(false);
-    setValues((cur) => rebaseEntries(cur, sent.values, server.values as typeof DEFAULTS));
-    const rebaseMap = (k: MapKey) => <T extends Record<string, unknown>>(cur: T): T => rebaseEntries(cur, sent.maps[k], server.maps[k] as T);
-    setMaterialWidths(rebaseMap("materialWidths"));
-    setAccessoryLengths(rebaseMap("accessoryLengths"));
-    setInsulationUnitAreas(rebaseMap("insulationUnitAreas"));
-    setCatalogGroupDefaults(rebaseMap("catalogDefaults"));
-    setCatalogPrices(rebaseMap("catalogPrices"));
-    setThicknessMultipliers(rebaseMap("thicknessMultipliers"));
-    setRoofShapeLossRates(rebaseMap("roofShapeLossRates"));
-    // 라우터 캐시에 남은 이 화면도 새로 — 뒤로 가기로 돌아오면 저장 전 단가가 보였다.
-    router.refresh();
-
-    const elsewhere = (now: Record<string, unknown>, mine: Record<string, unknown>, changed: Record<string, unknown>) =>
-      Object.keys(changedEntries(now, mine)).filter((k) => !(k in changed)).length;
-    const count = JSON_OVERRIDE_KEYS.reduce(
-      (n, k) => n + elsewhere(server.maps[k], sent.maps[k], changedMaps[k] ?? {}),
-      elsewhere(server.values, sent.values, changedValues),
-    );
-    return { presetId: row.activePresetId, note: count > 0 ? `다른 화면에서 바꾼 값 ${count}개도 화면에 반영했습니다` : undefined };
-  }
-
-  /**
-   * 서버 값으로 폼을 다시 초기화 (useState 초기화는 열릴 때 한 번이라 전체 새로고침). 토스트 단추나 느린 응답으로 불릴 땐 이미
-   * 다른 화면일 수 있다 — 거기서 새로고침하면 적던 새 현장이 사라지므로 라우터 캐시만 갱신한다.
-   */
-  function reloadSettings() {
-    if (window.location.pathname !== "/settings") { router.refresh(); return; }
-    leavingRef.current = true; // 이탈 경고 방지
-    window.location.reload();
-  }
-
-  /** 저장 실패 안내 — 오래된 화면이라 거절된 경우엔 [새로고침] (홈 화면 앱에는 새로고침 단추가 없다). */
-  function saveFailed(e: unknown, fallback: string, note?: string) {
-    if (!(e instanceof ApiError) || e.code !== "settings_stale") return toastError(e, fallback, { keepInput: true, description: note });
-    toast.error(e.message, {
-      description: note,
-      duration: 20_000,
-      action: { label: "새로고침", onClick: reloadSettings },
+  /** 품목별 맵의 한 칸 — undefined 면 지운다 (= 앱 기본값). */
+  function setItem(map: SettingMap, item: string, val: unknown) {
+    setForm((v) => {
+      const next = { ...(v[map] as Record<string, unknown>) };
+      if (val === undefined) delete next[item];
+      else next[item] = val;
+      return { ...v, [map]: next };
     });
   }
 
-  /** 직전 덮어쓰기 되돌리기 — 프리셋과 현재 설정 모두 이전 값으로, 새로고침으로 폼 재초기화. */
-  async function undoOverwrite(presetId: string, name: string | null, savedAt: string) {
-    try {
-      await apiFetch(`/api/presets/${presetId}`, jsonInit("PATCH", { action: "undo", savedAt }), "되돌리기에 실패했습니다");
-    } catch (e) {
-      if (e instanceof ApiError && e.code === "settings_stale") saveFailed(e, "되돌리기에 실패했습니다");
-      else toastError(e, "되돌리기에 실패했습니다", { retry: { label: "되돌리기", onClick: () => { void undoOverwrite(presetId, name, savedAt); } } });
-      return;
-    }
-    toast.success(name ? `'${name}' 저장 전 값으로 되돌렸습니다` : "저장 전 값으로 되돌렸습니다");
-    reloadSettings();
+  // ── 단가표 — 지금 단가(PricingSettings)는 언제나 쓰는 단가표의 값이다 ──
+  const { lists, activePresetId: activeId } = server;
+  const active = lists.find((l) => l.id === activeId) ?? null;
+  const onAppDefault = !active && isAppDefault(saved);
+  const unnamed = !active && !onAppDefault;
+  /** 지금 단가가 담기는 단가표 — 아직 없으면 저장할 때 이 이름으로 생긴다. */
+  const targetName = active?.name ?? autoPresetName(lists);
+
+  // ── 고친 칸 ──
+  const changes = useMemo(() => boxChanges(saved, form), [saved, form]);
+  const priceEdits = changes.filter((c) => c.box.inList).length;
+  const dirty = changes.length > 0;
+  const savedTexts = useMemo(() => new Map(changes.map((c) => [c.box.id, c.from])), [changes]);
+  const appDefault: ListChoice = { id: null, name: APP_DEFAULT_NAME, changes: boxChanges(saved, FACTORY_DEFAULTS, LIST_BOXES) };
+  const others: ListChoice[] = lists.filter((l) => l.id !== activeId)
+    .map((l) => ({ id: l.id, name: l.name, savedAt: l.savedAt, changes: boxChanges(saved, l.prices, LIST_BOXES) }));
+
+  // ── 시트·이름 칸 ── 닫히는 동안 내용이 비지 않게 여닫힘과 내용을 따로 둔다.
+  const [sheet, setSheet] = useState<{ open: boolean; view: SheetView | null }>({ open: false, view: null });
+  const openSheet = (view: SheetView) => setSheet({ open: true, view });
+  /** `only` 면 그 시트일 때만 — 끊긴 요청을 늦게 마칠 때, 그새 연 다른 시트를 닫지 않게. */
+  const closeSheet = (only?: (view: SheetView) => boolean) => setSheet((s) => (only && s.view && !only(s.view) ? s : { ...s, open: false }));
+  const [naming, setNaming] = useState<Naming | null>(null);
+  /** 이 요청을 보낸 이름 창만 닫는다. */
+  const closeNaming = (asked: Naming) => setNaming((cur) => (cur === asked ? null : cur));
+
+  const allowLeave = useLeaveWarning(dirty);
+  /** 다른 탭에서 고객 보기를 켜면 이 화면은 가려지지만 시트·이름 창은 화면 밖(body)에 그려진다 — 같이 닫아 둔다. */
+  const clientView = useClientView(false);
+
+  /** 기다린 뒤나 토스트 단추에서 쓸 지금 값 — 함수는 만들어진 때의 값을 기억한다. */
+  const latest = useRef({ form, server });
+  useLayoutEffect(() => { latest.current = { form, server }; });
+
+  /** 단추가 이 화면의 칸을 고치는 토스트들 — 다른 단가표를 쓰거나 화면을 나가면 치운다 (옛 단가표의 값이 새 단가표에 들어간다). */
+  const formToasts = useRef<(string | number)[]>([]);
+  const clearFormToasts = () => formToasts.current.splice(0).forEach((id) => toast.dismiss(id));
+  useEffect(() => {
+    const ids = formToasts.current;
+    return () => ids.forEach((id) => toast.dismiss(id));
+  }, []);
+  function formToast(message: string, options: { description?: string; label: string; onClick: () => void }) {
+    const { description, label, onClick } = options;
+    // 저장하는 사이 화면을 나갔으면 고칠 칸이 없다 — 단추 없이 알리기만.
+    if (!mounted.current) { tell(message, { description }); return; }
+    formToasts.current.push(tell(message, { description, duration: 10_000, action: { label, onClick } }));
   }
 
-  /** 회사명이 비었으면 그 칸으로 데려간다 — 긴 화면 아래에서 [저장]을 누르면 어디를 고칠지 안 보였다. */
-  function companyNameMissing(): boolean {
-    if (values.companyName.trim()) return false;
+  /**
+   * 서버 상태로 화면을 맞춘다. `bases` 는 보낸(또는 버린) 값 — 그 뒤에 더 친 칸(어느 것과도 다른 칸)은 그대로 두고 나머지는 서버 값으로.
+   * 라우터 캐시에 남은 이 화면도 새로 받는다 (뒤로 가기로 돌아오면 저장 전 단가가 보였다).
+   */
+  function adopt(state: SettingsState, ...bases: FormValues[]) {
+    router.refresh();
+    const known = latest.current.server;
+    const newest = changedAt(state) >= changedAt(known) ? state : known; // 옛 상태가 새 상태를 덮지 않게
+    const merge = (cur: FormValues) => bases.reduce((f, base) => rebaseSettings(f, base, formOf(newest), SETTING_MAPS), cur);
+    latest.current = { form: merge(latest.current.form), server: newest };
+    const switched = newest.activePresetId !== known.activePresetId;
+    dismissSwitchToast((back) => switched || (back !== null && !listIn(newest, back)));
+    if (!mounted.current) { openScreen()?.take(state); return; }
+    if (switched) clearFormToasts();
+    setSheet((s) => (s.open && s.view && isOver(s.view, newest) ? { ...s, open: false } : s));
+    setNaming((cur) => (cur && cur.kind !== "new" && !listIn(newest, cur.id) ? null : cur));
+    setServer(newest);
+    setForm(merge);
+    setNow(Date.now());
+  }
+  /** 고친 칸은 그대로 두고 서버 상태를 받는다. 다른 화면에서 바뀐 것이 있으면 알린다 — 단가표가 바뀌었으면 이제 저장하면 거기 담긴다. */
+  function catchUp(state: SettingsState) {
+    const open = openScreen();
+    if (!mounted.current && open) { open.catchUp(state); return; }
+    const before = latest.current.server;
+    adopt(state, savedOf(before));
+    const { server: known } = latest.current;
+    if (isClientViewOn()) return;
+    const values = boxChanges(savedOf(before), savedOf(known)).length;
+    if (known.activePresetId !== before.activePresetId) toast(changedElsewhere(known), { duration: 10_000 });
+    else if (values > 0 && mounted.current) toast(`다른 화면에서 바꾼 값 ${values}개를 화면에 반영했습니다`, { duration: 10_000 });
+  }
+
+  // ── 요청은 한 번에 하나 (./requests) ──
+  /**
+   * 보내기 전에. 앞 요청이 됐는지 모르면 먼저 가린다. 이어서 해도 되면 true — **이 화면에서 앞서 누른 바로 그것(`key`)을 다시 눌렀고**
+   * 안 돼 있을 때만 (`stillNeeded` 면 돼 있어도: 끊긴 뒤에 더 고친 단가). 다른 것을 눌렀거나 쓰는 단가표가 그새 바뀌었으면
+   * 앞의 것이 어떻게 됐는지만 알린다 — 사용자가 못 본 상태에서 누른 것이다. `list` = 누른 단추가 다루는 단가표.
+   */
+  async function ready(key: string, { list = null, stillNeeded = () => false }: { list?: string | null; stillNeeded?: () => boolean } = {}): Promise<boolean> {
+    const { busy, unknown: asked } = requestStatus();
+    if (busy || !asked) return !busy;
+    const wasOpen = mounted.current;
+    const { activePresetId: shown } = latest.current.server;
+    const again = asked.by === mounted && asked.key === key;
+    try {
+      const { done, now: state } = await settle();
+      if (!done) catchUp(state);
+      const { server: known } = latest.current;
+      const closed = wasOpen && !mounted.current;
+      const wanted = again && (!done || (!closed && stillNeeded()));
+      if (wanted && list !== null && !listIn(known, list)) { toast.error(PRESET_NOT_FOUND); return false; }
+      if (wanted && !closed && known.activePresetId === shown) return true;
+      tellStopped(asked, done, again && !(done && wanted));
+    } catch (e) {
+      toastError(e, NETWORK_ERROR, { keepInput: true });
+    }
+    return false;
+  }
+  /** 앞 요청이 됐는지만 가린다. `quiet` = 저절로 할 때 — 못 물어봐도 막대가 이미 알리고 있다. */
+  async function recheck(quiet: boolean) {
+    const { busy, unknown: asked } = requestStatus();
+    if (busy || !asked) return;
+    try {
+      const { done, now: state } = await settle();
+      if (done) return;
+      catchUp(state);
+      toast.error(`${asked.failed} — 다시 해 주세요`);
+    } catch (e) {
+      if (!quiet) toastError(e, NETWORK_ERROR, { keepInput: true });
+    }
+  }
+  /** 요청 하나를 보내고 마친다 (`ready` 뒤에). */
+  async function submit(request: Omit<Parameters<typeof send>[0], "by">) {
+    try {
+      const { done, now: state } = await send({ ...request, by: mounted });
+      if (done) return;
+      catchUp(state);
+      toast.error(mounted.current ? `${request.failed} — 다시 눌러 주세요` : request.failed);
+    } catch (e) {
+      if (isClientViewOn()) toast.error(request.failed); // 서버의 말에는 단가표 이름이 들어 있을 수 있다
+      else if (e instanceof ApiError && e.code === "settings_stale") refused(e);
+      else toastError(e, request.failed, { keepInput: true });
+    }
+  }
+  /** 오래된 화면이라 서버가 거절했다 — [새로고침]을 붙인다 (홈 화면 앱에는 새로고침 단추가 없다). */
+  function refused(e: ApiError) {
+    toast.error(e.message, { duration: 20_000, action: { label: "새로고침", onClick: reloadSettings } });
+  }
+  /** 서버 값으로 폼을 다시 — 다른 화면에서 누른 토스트 단추면 거기 적던 글이 사라지지 않게 라우터 캐시만 갱신한다. */
+  function reloadSettings() {
+    if (window.location.pathname !== "/settings") { router.refresh(); return; }
+    allowLeave();
+    window.location.reload();
+  }
+
+  /** 있던 회사명을 지운 채 저장하려 하면 그 칸으로 데려간다. 처음부터 없으면 막지 않는다 — 견적을 만들 때 묻는다. */
+  function companyNameErased(): boolean {
+    if (form.companyName.trim() || !saved.companyName) return false;
     toast.error("회사명을 입력해 주세요 — 넣고 다시 저장하면 바꾼 단가도 같이 저장됩니다");
-    const el = document.getElementById("setting-companyName");
-    el?.focus({ preventScroll: true });
-    el?.scrollIntoView({ block: "center" });
+    const show = () => {
+      const el = document.getElementById("setting-companyName");
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: "center" });
+    };
+    // 시트·이름 창이 떠 있으면 고칠 칸이 그 뒤에 가려진다 — 닫히며 포커스를 되돌린 다음에.
+    if (sheet.open || naming) setTimeout(show, 300);
+    else show();
+    closeSheet();
+    setNaming(null);
     return true;
   }
 
-  async function handleSave() {
-    if (companyNameMissing()) return;
-    setSaving(true);
-    let note: string | undefined;
-    try {
-      ({ note } = await saveLive());
-      if (activeId) {
-        // 활성 프리셋 덮어쓰기 (현재 단가표 갱신). 실수로 눌렀을 때를 위해 '되돌리기' 제공.
-        const failed = `설정은 저장됐지만 '${activeName ?? "프리셋"}' 갱신에 실패했습니다`;
-        const res = await apiFetch(`/api/presets/${activeId}`, jsonInit("PATCH", { action: "overwrite" }), failed)
-          .catch((e) => { throw e instanceof ApiError && (e.status === 401 || e.code === "settings_stale") ? e : new Error(failed); });
-        const { savedAt, canUndo } = (await res.json()) as { savedAt: string; canUndo: boolean };
-        const presetId = activeId;
-        const name = activeName;
-        toast.success(name ? `저장됨 · '${name}' 갱신` : "저장되었습니다", {
-          description: note,
-          // 단가가 그대로인 저장(계좌만 고침 등)은 되돌릴 게 없다.
-          ...(canUndo ? { duration: 10000, action: { label: "되돌리기", onClick: () => { void undoOverwrite(presetId, name, savedAt); } } } : {}),
+  /** 마지막 저장이 단가를 바꾸지 않았다 — [단가 저장 전으로]는 그 앞 저장을 되돌리므로, 방금 한 저장 옆에 두지 않는다. */
+  const [companySavedLast, setCompanySavedLast] = useState(false);
+
+  /** **바꾼 칸만** 저장하고 쓰는 단가표에 담는다 (한 요청). `newName` 이면 새 단가표를 만들어 쓰고, 쓰던 단가표는 그대로 남는다. */
+  async function save(newName?: string) {
+    const left = () => boxChanges(savedOf(latest.current.server), latest.current.form).length;
+    const asked = newName === undefined ? null : naming;
+    const key = newName === undefined ? "save" : `new ${newName}`;
+    if (companyNameErased() || !(await ready(key, { stillNeeded: () => newName === undefined && left() > 0 }))) return;
+    const { form: sent, server: known } = latest.current;
+    const before = savedOf(known);
+    const id = newRequestId();
+    const mine = new Set(boxChanges(before, sent).map((c) => c.box.id));
+    const pricesSent = boxChanges(before, sent, LIST_BOXES).length > 0;
+    /** 이 저장이 담기는 단가표 — 쓰는 단가표가 없으면 단가를 고친 저장에서만 생긴다 (POST /api/settings 와 같은 규칙). */
+    const target = newName !== undefined ? id : known.activePresetId ?? (pricesSent && !isAppDefault(sent) ? id : null);
+    await submit({
+      id, key, failed: "저장에 실패했습니다",
+      url: "/api/settings",
+      init: jsonInit("POST", {
+        ...flat(changedSettings(sent, before, SETTING_MAPS)), basePresetId: known.activePresetId, saveList: newName === undefined ? true : { name: newName },
+      }),
+      finish: (state) => {
+        const list = listIn(state, target);
+        const created = list?.id === id;
+        const since = sinceThen(state, target);
+        adopt(state, sent);
+        setCompanySavedLast(!pricesSent && newName === undefined);
+        const rest = left();
+        if (rest === 0) closeSheet((view) => view.kind === "changes");
+        if (asked) closeNaming(asked);
+        // 다른 화면에서 바뀐 값이 섞여 들어왔으면 알린다 — 화면의 숫자가 바뀌고 단가표에도 그 값이 담긴다.
+        // 보낸 단가가 다르게 돌아온 것도 (회사 정보는 서버가 끝의 빈칸을 다듬는다).
+        const elsewhere = since ? 0 : boxChanges(sent, formOf(state)).filter((c) => c.box.inList || !mine.has(c.box.id)).length;
+        const description = since ? since
+          : created && rest > 0 && mounted.current ? `아직 저장 안 한 ${rest}개가 남아 있습니다`
+          : elsewhere > 0 ? `다른 화면에서 바꾼 값 ${elsewhere}개도 화면에 반영했습니다` : undefined;
+        if (created && newName === undefined) {
+          formToast(`새 단가표 '${list.name}'에 저장했습니다`, {
+            description: description ?? "이제부터 이 단가로 견적을 만듭니다",
+            label: "이름 바꾸기", onClick: () => setNaming({ kind: "rename", id }),
+          });
+        } else if (created) tell(`'${list.name}' 단가표를 만들${since ? "었습니다" : "어 씁니다"}`, { description });
+        else tell(pricesSent && list ? `'${list.name}'에 저장했습니다` : "저장했습니다", { description });
+      },
+    });
+  }
+
+  /** 마지막 저장 전으로 — 단가표와 지금 단가 모두. 잘못 눌렀으면 고친 값을 다시 넣을 수 있다. */
+  async function undoSave(list: PriceList) {
+    const key = `undo ${list.id} ${list.savedAt}`;
+    if (!(await ready(key, { list: list.id }))) return;
+    const before = latest.current.form;
+    await submit({
+      id: newRequestId(), key, failed: "되돌리지 못했습니다",
+      url: `/api/presets/${list.id}`,
+      init: jsonInit("PATCH", { action: "undo", savedAt: list.savedAt }),
+      finish: (state) => {
+        const message = `'${listIn(state, list.id)?.name ?? list.name}' 단가표를 저장 전 값으로 되돌렸습니다`;
+        const after = formOf(state);
+        adopt(state, before);
+        const since = sinceThen(state, list.id);
+        if (since) { tell(message, { description: since }); return; }
+        // 단가만 다시 넣는다 — 그새 다른 폰에서 바꾼 계좌가 옛 계좌로 돌아갔다.
+        const undonePrices = withCompanyOf(before, after);
+        formToast(message, {
+          // 되돌아간 칸만 — 그 뒤에 적은 칸은 그대로 둔다.
+          label: "고친 값 다시 넣기", onClick: () => setForm((cur) => rebaseSettings(undonePrices, after, cur, SETTING_MAPS)),
         });
-      } else {
-        // 활성 프리셋 없음 — 라이브는 저장됐고, 이름 붙여 프리셋으로 만들지 물어봄(선택).
-        toast.success("저장되었습니다", { description: note });
-        setNaming("first");
-        setNameInput("");
-      }
-    } catch (e) {
-      saveFailed(e, "저장에 실패했습니다", note);
-    } finally {
-      setSaving(false);
-    }
+      },
+    });
   }
 
-  /** 이름 확정 — 먼저 저장하고 새 프리셋 생성. 첫 저장 뒤 이름 칸이 떠 있는 사이 고친 단가도 같이 들어간다. */
-  async function confirmPresetName() {
-    const name = nameInput.trim();
-    const problem = newPresetNameProblem(name, presetList);
-    if (problem) { toast.error(problem); return; }
-    if (companyNameMissing()) return;
-    setSaving(true);
-    let note: string | undefined;
-    try {
-      const saved = await saveLive(name);
-      note = saved.note;
-      const res = await apiFetch("/api/presets", jsonInit("POST", { name, basePresetId: saved.presetId }), "프리셋 저장에 실패했습니다");
-      const preset = await res.json();
-      setPresetList((l) => [...l, { id: preset.id, name: preset.name }]);
-      setActiveId(preset.id);
-      setServerPresetId(preset.id);
-      setNaming(null); setNameInput("");
-      toast.success(`'${name}' 프리셋으로 저장되었습니다`, { description: note });
-      router.refresh();
-    } catch (e) {
-      saveFailed(e, "프리셋 저장에 실패했습니다", note);
-    } finally {
-      setSaving(false);
-    }
+  /** 다른 단가표를 쓴다. `keepEdits` 면 고친 단가를 쓰던 단가표에 먼저 저장, 아니면 버린다. 회사 정보는 건드리지 않는다. */
+  async function switchTo(to: string | null, keepEdits: boolean) {
+    const key = `use ${to}`;
+    if ((to !== null && to === latest.current.server.activePresetId) || !(await ready(key, { list: to }))) return;
+    dismissSwitchToast(); // [쓰던 것으로]가 이제 엉뚱한 단가표를 가리킨다
+    clearFormToasts();
+    const { form: typed, server: known } = latest.current;
+    const before = savedOf(known);
+    const sent = withCompanyOf(mounted.current ? typed : before, before); // 닫힌 화면에 적던 단가는 나가면서 버린 것이다
+    const edited = boxChanges(before, sent, LIST_BOXES).length;
+    const from = known.activePresetId;
+    const id = newRequestId();
+    /** 쓰던 단가가 남는 단가표 — 이름 없이 쓰던 단가는 새 단가표(요청 번호)에 남고, null 이면 앱 기본값이라 남길 것이 없다. */
+    const left = from ?? (isAppDefault(keepEdits ? sent : before) ? null : id);
+    await submit({
+      id, key, failed: "단가표를 바꾸지 못했습니다",
+      url: "/api/presets/use",
+      init: jsonInit("POST", { to, basePresetId: from, ...(keepEdits && edited > 0 ? { changes: changedSettings(sent, before, SETTING_MAPS) } : {}) }),
+      finish: (state) => {
+        adopt(state, sent, before); // 기다리는 사이 되돌려 놓은 칸은 앞 단가표의 값이다 — 새 단가표에 고친 값으로 남기지 않는다
+        setCompanySavedLast(false);
+        const kept = listIn(state, left);
+        // 없으면 다른 화면에서 지웠다. 이름 없이 쓰던 단가였으면 거기서 이미 담아 뒀을 수도 있어, 모르는 채로 말하지 않는다.
+        const gone = left !== null && !kept;
+        const description = gone ? (from === null ? undefined : "쓰던 단가표는 다른 화면에서 지워졌습니다")
+          : kept && from === null ? `쓰던 단가는 '${kept.name}'에 남겨 두었습니다`
+          : kept && keepEdits && edited > 0 ? `고친 ${edited}개는 '${kept.name}'에 저장했습니다`
+          : edited > 0 ? `고친 ${edited}개는 버렸습니다` : `쓰던 것은 '${kept?.name ?? APP_DEFAULT_NAME}'`;
+        if (state.activePresetId !== to) { // 늦게 알았다 — 그 뒤 다른 화면에서 또 바꿨다
+          tell(changedElsewhere(state), { description });
+          return;
+        }
+        const message = `이제 '${usingName(state)}' 단가로 견적을 만듭니다`;
+        if (gone) { tell(message, { description }); return; }
+        setSwitchToast({ back: left, toast: tell(message, {
+          description,
+          duration: 10_000,
+          action: {
+            label: "쓰던 것으로",
+            onClick: (e) => {
+              const { busy, unknown: asked } = requestStatus();
+              if (busy || asked) e.preventDefault(); // 저장 중이거나 앞의 것부터 가려야 한다 — 토스트를 남겨 다시 누를 수 있게
+              if (!busy) void (openScreen()?.switchTo(left) ?? switchTo(left, true));
+            },
+          },
+        }) });
+      },
+    });
   }
-
-  /** 프리셋 활성화(전환) — 서버에서 PricingSettings 에 값 복사 후 새로고침으로 폼 재초기화. */
-  async function activatePreset(id: string) {
-    if (dirty && !confirm("저장하지 않은 변경이 있습니다. 다른 단가표를 불러오면 사라집니다. 계속할까요?")) return;
-    if (!dirty && activeId === null && !savedIsFactory &&
-        !confirm("지금 단가는 이름 없이 저장돼 있어 불러오면 덮어써집니다. 보관하려면 먼저 '다른 이름으로' 저장하세요. 계속할까요?")) return;
-    setSaving(true);
-    try {
-      await apiFetch(`/api/presets/${id}`, jsonInit("PATCH", { action: "activate", basePresetId: serverPresetId }), "불러오기에 실패했습니다");
-      reloadSettings();
-    } catch (e) {
-      saveFailed(e, "불러오기에 실패했습니다");
-      setSaving(false);
-    }
+  async function pickList(choice: ListChoice) {
+    if (!(await ready(`use ${choice.id}`, { list: choice.id }))) return;
+    const { form: typed, server: known } = latest.current;
+    // 저장 안 한 단가가 있을 때만 묻는다.
+    if (boxChanges(savedOf(known), typed, LIST_BOXES).length > 0) { openSheet({ kind: "switch", choice }); return; }
+    closeSheet();
+    void switchTo(choice.id, false);
   }
+  useEffect(() => setOpenScreen({
+    take: (state) => adopt(state, savedOf(latest.current.server)),
+    catchUp,
+    switchTo: (to) => switchTo(to, true),
+    recheck: () => { void recheck(true); },
+  }));
+  // 됐는지 모르는 요청은 화면을 다시 열거나, 이 앱으로 돌아오거나, 연결이 돌아오면 저절로 가린다.
+  useEffect(() => {
+    if (clientView) return;
+    const check = () => { if (document.visibilityState === "visible") openScreen()?.recheck(); };
+    check();
+    window.addEventListener("online", check);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.removeEventListener("online", check);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [clientView]);
 
-  async function deletePreset(id: string, name: string) {
-    if (!confirm(`'${name}' 프리셋을 삭제할까요?`)) return;
-    try {
-      await apiFetch(`/api/presets/${id}`, { method: "DELETE" }, "삭제에 실패했습니다");
-    } catch (e) {
-      toastError(e, "삭제에 실패했습니다", { keepInput: true });
+  /** 새 단가표 이름 묻기 — 회사명을 지워 저장할 수 없으면 이름을 묻기 전에 알린다. */
+  async function askNewName() {
+    if (companyNameErased()) return;
+    closeSheet();
+    if (await ready("ask")) setNaming({ kind: "new" });
+  }
+  async function submitName(name: string) {
+    if (!naming) return;
+    const problem = naming.kind === "rename"
+      ? presetNameProblem(name, lists.filter((l) => l.id !== naming.id))
+      : newPresetNameProblem(name, lists);
+    if (problem) { toast.error(problem, { id: NAME_PROBLEM }); return; }
+    toast.dismiss(NAME_PROBLEM);
+    if (naming.kind === "new") { await save(name); return; }
+    const { id: of } = naming;
+    const key = `${naming.kind} ${of} ${name}`;
+    if (!(await ready(key, { list: of }))) return;
+    if (naming.kind === "rename") {
+      await submit({
+        id: newRequestId(), key, failed: "이름을 바꾸지 못했습니다",
+        url: `/api/presets/${of}`,
+        init: jsonInit("PATCH", { action: "rename", name }),
+        finish: (state) => {
+          catchUp(state);
+          closeNaming(naming);
+          tell(`이름을 바꿨습니다 — '${listIn(state, of)?.name ?? name}'`, { description: listIn(state, of) ? undefined : sinceThen(state, of) });
+        },
+      });
       return;
     }
-    setPresetList((l) => l.filter((x) => x.id !== id));
-    if (activeId === id) setActiveId(null);
-    if (serverPresetId === id) setServerPresetId(null);
-    router.refresh(); // 뒤로 가기로 돌아왔을 때 지운 단가표가 다시 보이지 않게
-    toast.success(`'${name}' 프리셋을 삭제했습니다`);
+    const id = newRequestId();
+    await submit({
+      id, key, failed: "복사하지 못했습니다",
+      url: "/api/presets",
+      init: jsonInit("POST", { from: of, name }),
+      finish: (state) => {
+        catchUp(state);
+        closeNaming(naming);
+        tell(`'${listIn(state, id)?.name ?? name}' 단가표를 만들었습니다`, {
+          description: !listIn(state, id) ? sinceThen(state, id) : state.activePresetId !== id ? "쓰려면 목록에서 [쓰기]를 눌러 주세요" : undefined,
+        });
+      },
+    });
   }
 
-  // 공장 기본값 불러오기 — 불러오기 목록의 "공장 기본값" 항목에서 호출.
-  // 단가·계수만 DEFAULTS 로, 회사정보·안내문구·견적번호는 유지. 화면(state)만 바꾸고
-  // 저장해야 적용 (비파괴). 활성 프리셋 해제 (activeId=null = 공장 기본값 상태 — 저장 시 서버도 해제).
-  function loadFactoryDefaults() {
-    setValues((v) => ({
-      ...DEFAULTS,
-      companyName: v.companyName,
-      companyPhone: v.companyPhone,
-      companyAddress: v.companyAddress,
-      businessRegistrationNumber: v.businessRegistrationNumber,
-      sealImageUrl: v.sealImageUrl,
-      bankAccount: v.bankAccount,
-      noticeText: v.noticeText,
-      estimateNumberStart: v.estimateNumberStart,
-    }));
-    setMaterialWidths({});
-    setAccessoryLengths({});
-    setInsulationUnitAreas({});
-    setCatalogGroupDefaults({});
-    setCatalogPrices({});
-    setThicknessMultipliers({});
-    setRoofShapeLossRates({});
-    setFactoryLoaded(true);
-    setActiveId(null);
-    setPickerOpen(false);
-    toast.success("공장 기본값을 불러왔어요. 저장하면 적용됩니다.");
+  async function deleteList(id: string) {
+    const name = nameOf(id);
+    if (!(await ready(`delete ${id}`, { list: id }))) return;
+    await submit({
+      id: newRequestId(), key: `delete ${id}`, failed: "지우지 못했습니다",
+      url: `/api/presets/${id}`,
+      init: { method: "DELETE" },
+      finish: (state) => {
+        catchUp(state);
+        tell(`'${name}' 단가표를 지웠습니다`);
+      },
+    });
   }
+
+  /** 한 칸을 저장된 값으로 — 남은 것이 없으면 시트도 닫는다. */
+  function restore(c: BoxChange) {
+    const next = copyKeys(form, saved, c.box.keys);
+    setForm(next);
+    if (boxChanges(saved, next).length === 0) closeSheet();
+  }
+  /** 예전 계정의 안내 문장이 붙은 회사명은 저장된 값으로 되돌리지 않는다 — 떼어 낸 그 글자가 칸에 다시 나온다. */
+  const tidyName = cleanCompanyName(saved.companyName);
+  function discardAll() {
+    const [before, known] = [form, saved];
+    const kept = { ...saved, companyName: tidyName };
+    const dropped = boxChanges(kept, form).length;
+    closeSheet();
+    if (dropped === 0) return;
+    setForm(kept);
+    formToast(`고친 ${dropped}개를 버렸습니다`, {
+      // 버린 칸만 다시 — 그 뒤에 적거나 저장한 칸은 그대로 둔다.
+      label: "다시 넣기", onClick: () => setForm((cur) => rebaseSettings(before, known, cur, SETTING_MAPS)),
+    });
+  }
+
+  const view = sheet.view;
+  const menuList = view?.kind === "menu" ? lists.find((l) => l.id === view.id) : undefined;
+  const nameOf = (id: string) => lists.find((l) => l.id === id)?.name ?? "";
 
   return (
-    <>
-      {/* ── 단가표 바 (불러오기: 공장 기본값 + 내 프리셋) ── */}
-      <div className="bg-card rounded-2xl border border-border/60 p-3 mb-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] text-muted-foreground">현재 단가표</p>
-            <p className="text-sm font-semibold text-foreground truncate">
-              {activeName ?? unnamedLabel}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPickerOpen((o) => !o)}
-            className="px-3 h-9 rounded-full bg-muted text-foreground text-xs font-semibold pressable shrink-0"
-          >
-            불러오기
-          </button>
-        </div>
-
-        {/* 불러오기 목록 — 공장 기본값(못 지움) + 내 프리셋(지울 수 있음) */}
-        {pickerOpen && (
-          <div className="mt-2 pt-2 border-t border-border/40 space-y-1">
-            <button
-              type="button"
-              onClick={loadFactoryDefaults}
-              disabled={saving}
-              className={`w-full text-left px-3 py-2 rounded-xl text-sm pressable ${activeId === null && savedIsFactory ? "bg-primary/10 text-primary font-semibold" : "bg-muted/40 text-foreground"}`}
-            >
-              공장 기본값{activeId === null && savedIsFactory ? " · 현재" : ""}
-            </button>
-            {presetList.map((p) => (
-              <div key={p.id} className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => activatePreset(p.id)}
-                  disabled={saving}
-                  className={`flex-1 text-left px-3 py-2 rounded-xl text-sm pressable ${p.id === activeId ? "bg-primary/10 text-primary font-semibold" : "bg-muted/40 text-foreground"}`}
-                >
-                  {p.name}{p.id === activeId ? " · 현재" : ""}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { void deletePreset(p.id, p.name); }}
-                  className="w-8 h-8 grid place-items-center rounded-full bg-muted/60 pressable shrink-0"
-                  aria-label="삭제"
-                >
-                  <X size={13} className="text-muted-foreground" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+    <SavedTexts.Provider value={savedTexts}>
+      <PriceListCard
+        using={{ id: active?.id ?? null, name: active?.name ?? (onAppDefault ? APP_DEFAULT_NAME : UNNAMED_NAME) }}
+        usingSub={active
+          ? `마지막 저장 ${savedAtText(active.savedAt, now)}`
+          : onAppDefault ? `단가를 고쳐 저장하면 새 단가표 '${targetName}'에 담깁니다` : `고치거나 다른 단가표를 쓰면 '${targetName}'에 저장됩니다`}
+        others={onAppDefault ? others : [...others, appDefault]}
+        isAppDefault={onAppDefault}
+        unnamed={unnamed}
+        now={now}
+        busy={busy}
+        onUse={(choice) => { void pickList(choice); }}
+        onCompare={(choice) => openSheet({ kind: "compare", choice })}
+        onMenu={(id) => openSheet({ kind: "menu", id })}
+        onNew={() => { void askNewName(); }}
+      />
 
       <div className="space-y-3 pb-4">
-        {FIELDS.map(({ section, emoji, tier, items }, idx) => {
-          const isTierStart = idx === 0 || FIELDS[idx - 1].tier !== tier;
+        {FIELD_SECTIONS.map(({ section, emoji, tier, items }, idx) => {
+          const isTierStart = idx === 0 || FIELD_SECTIONS[idx - 1].tier !== tier;
           const tierLabel = isTierStart ? TIER_LABELS[tier] : "";
           return (
           <Fragment key={section}>
@@ -638,57 +569,29 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                 <span className="flex-1 h-px bg-border/60" />
               </div>
             )}
-          {/* 단가표 첫 섹션 직전에 강판 + 부자재 전용 카드 2개 렌더 */}
+          {/* 단가 묶음의 첫머리 — 강판·부자재·두께·하지·추가 자재·기성품 전용 카드 */}
           {section === "하지 작업 단가" && (
-            <SteelSheetPricingCard
-              values={values}
-              widths={materialWidths}
-              peFoam={values.peFoamPricePerSqm}
-              onPriceChange={(key, v) => setField(key as keyof typeof DEFAULTS, v as never)}
-              onWidthChange={setWidth}
-              onPeFoamChange={(v) => setField("peFoamPricePerSqm", v)}
-            />
-          )}
-          {section === "하지 작업 단가" && (
-            <AccessoryPricingCard
-              values={values}
-              lengths={accessoryLengths}
-              onPriceChange={(key, v) => setField(key as keyof typeof DEFAULTS, v as never)}
-              onLenChange={setAccLen}
-            />
-          )}
-          {section === "하지 작업 단가" && (
-            <ThicknessMultCard
-              overrides={thicknessMultipliers}
-              onChange={(t, mult) => setThicknessMultipliers((prev) => {
-                if (mult === undefined) return omitKey(prev, t);
-                return { ...prev, [t]: mult };
-              })}
-            />
-          )}
-          {section === "하지 작업 단가" && (
-            <SubstructurePricingCard
-              values={values}
-              onChange={(key, v) => setField(key as keyof typeof DEFAULTS, v as never)}
-            />
-          )}
-          {section === "하지 작업 단가" && (
-            <GroupDefaultsCard
-              values={catalogGroupDefaults}
-              onChange={(group, simpleValue) => setCatalogGroupDefaults((prev) => {
-                if (simpleValue === undefined) return omitKey(prev, group);
-                return { ...prev, [group]: { ...prev[group], simpleValue } };
-              })}
-            />
-          )}
-          {section === "하지 작업 단가" && (
-            <CatalogPricesCard
-              overrides={catalogPrices}
-              onChange={(key, price) => setCatalogPrices((prev) => {
-                if (price === undefined) return omitKey(prev, key);
-                return { ...prev, [key]: price };
-              })}
-            />
+            <>
+              <SteelSheetPricingCard
+                values={form}
+                widths={form.materialWidths}
+                onPriceChange={setField}
+                onWidthChange={(type, mm) => setItem("materialWidths", type, mm)}
+              />
+              <AccessoryPricingCard
+                values={form}
+                lengths={form.accessoryLengths}
+                onPriceChange={setField}
+                onLenChange={(lenKey, mm) => setItem("accessoryLengths", lenKey, mm)}
+              />
+              <ThicknessMultCard overrides={form.thicknessMultipliers} onChange={(t, mult) => setItem("thicknessMultipliers", t, mult)} />
+              <SubstructurePricingCard values={form} onChange={setField} />
+              <GroupDefaultsCard
+                values={form.catalogDefaults}
+                onChange={(group, simpleValue) => setItem("catalogDefaults", group, simpleValue === undefined ? undefined : { ...form.catalogDefaults[group], simpleValue })}
+              />
+              <CatalogPricesCard overrides={form.catalogPrices} onChange={(key, price) => setItem("catalogPrices", key, price)} />
+            </>
           )}
           {items.length > 0 && (
           <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
@@ -698,24 +601,16 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
             </div>
             <div className="divide-y divide-border/40">
               {items.map(({ key, label, unit, step, pct }) => {
-                const rawVal = values[key];
-                const isStr = key === "companyName" || key === "companyPhone" || key === "companyAddress" || key === "businessRegistrationNumber" || key === "sealImageUrl" || key === "substructureMode" || key === "bankAccount" || key === "noticeText";
-                const displayVal = isStr
-                  ? String(rawVal)
-                  : pct
-                  ? String(Math.round((rawVal as number) * 100))
-                  : String(rawVal);
-
-                // 문자열 필드(회사명·연락처·주소·사업자번호·계좌)는 값이 길어 잘리므로
-                // 라벨 위 + 전폭 입력으로 스택. 전화·사업자번호는 입력 중 자동 포맷.
-                const format = key === "companyPhone" ? formatPhone : key === "businessRegistrationNumber" ? formatBizNo : (raw: string) => raw;
-                const strPlaceholder = key === "companyPhone" ? "010-1234-5678"
-                  : key === "businessRegistrationNumber" ? "123-45-67890"
-                  : key === "bankAccount" ? "신한 110-123-456789 (예금주)"
-                  : key === "companyName" ? "예: 한빛지붕"
-                  : "";
-
-                if (isStr) {
+                if (tier === "company") {
+                  // 문자열 필드(회사명·연락처·주소·사업자번호·계좌)는 값이 길어 잘리므로
+                  // 라벨 위 + 전폭 입력으로 스택. 전화·사업자번호는 입력 중 자동 포맷.
+                  const displayVal = String(form[key as "companyName"]);
+                  const format = key === "companyPhone" ? formatPhone : key === "businessRegistrationNumber" ? formatBizNo : (raw: string) => raw;
+                  const strPlaceholder = key === "companyPhone" ? "010-1234-5678"
+                    : key === "businessRegistrationNumber" ? "123-45-67890"
+                    : key === "bankAccount" ? "신한 110-123-456789 (예금주)"
+                    : key === "companyName" ? "예: 한빛지붕"
+                    : "";
                   return (
                     <div key={key} className="px-5 py-3">
                       <Label htmlFor={`setting-${key}`} className="text-sm text-muted-foreground mb-1.5 block">{label}</Label>
@@ -725,27 +620,32 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                         inputMode={key === "companyPhone" ? "tel" : key === "businessRegistrationNumber" ? "numeric" : "text"}
                         value={displayVal}
                         placeholder={strPlaceholder}
-                        onChange={(e) => setField(key as "companyName", formatWhileTyping(e.target, format))}
-                        onBlur={(e) => { const tidy = format(e.target.value); if (tidy !== displayVal) setField(key as "companyName", tidy); }}
+                        onChange={(e) => setField(key, formatWhileTyping(e.target, format))}
+                        onBlur={(e) => { const tidy = format(e.target.value); if (tidy !== displayVal) setField(key, tidy); }}
                         className="h-11 w-full font-medium text-foreground border-border/60 rounded-xl"
                       />
+                      <SavedMark boxes={[key]} />
                     </div>
                   );
                 }
 
                 return (
                   <div key={key} className="px-5 py-3 flex items-center gap-3">
-                    <Label className="flex-1 text-sm text-muted-foreground">{label}</Label>
+                    <div className="flex-1 min-w-0">
+                      <Label htmlFor={`setting-${key}`} className="text-sm text-muted-foreground">{label}</Label>
+                      <SavedMark boxes={[key]} />
+                    </div>
                     <div className="relative w-36 shrink-0">
                       {/* 입력 중엔 친 글자 그대로 (소수점 % 가능, 지워도 기본값이 끼어들지 않음) */}
                       <BufferedNumberInput
-                        value={rawVal as number}
+                        id={`setting-${key}`}
+                        value={form[key as "dailyWage"]}
                         scale={pct ? 100 : 1}
                         maxDecimals={pct ? 2 : 4}
                         integer={!pct && !(step && step < 1)}
                         min={key === "defaultMarginRate" ? -1 : 0}
                         max={key === "defaultMarginRate" ? 0.99 : undefined}
-                        onValueChange={(n) => { if (n !== undefined) setField(key as "materialPricePerSqm", n); }}
+                        onValueChange={(n) => { if (n !== undefined) setField(key, n); }}
                         className="h-11 text-right pr-8 font-semibold text-foreground tabular-nums border-border/60 rounded-xl"
                       />
                       {unit && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium pointer-events-none">{unit}</span>}
@@ -759,46 +659,34 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
           {/* 회사 정보 직속 — 직인 + 견적서 안내 문구 */}
           {section === "회사 정보" && (
             <SealAndNoticeCard
-              sealImageUrl={values.sealImageUrl}
+              sealImageUrl={form.sealImageUrl}
               onSealChange={(url) => setField("sealImageUrl", url)}
-              noticeText={values.noticeText}
+              noticeText={form.noticeText}
               onNoticeChange={(t) => setField("noticeText", t)}
             />
           )}
 
           {/* 스틸방수 섹션 직전 — 절곡 / 소모품 / 단열재 카드 */}
           {section === "스틸방수 단가" && (
-            <BendingPricingCard
-              values={values}
-              onChange={(key, v) => setField(key as keyof typeof DEFAULTS, v as never)}
-            />
-          )}
-          {section === "스틸방수 단가" && (
-            <ConsumablesPricingCard
-              values={values}
-              onChange={(key, v) => setField(key as keyof typeof DEFAULTS, v as never)}
-            />
-          )}
-          {section === "스틸방수 단가" && (
-            <InsulationPricingCard
-              values={values}
-              unitAreas={insulationUnitAreas}
-              onPriceChange={(key, v) => setField(key as keyof typeof DEFAULTS, v as never)}
-              onAreaChange={setInsArea}
-            />
+            <>
+              <BendingPricingCard values={form} onChange={setField} />
+              <ConsumablesPricingCard values={form} onChange={setField} />
+              <InsulationPricingCard
+                values={form}
+                unitAreas={form.insulationUnitAreas}
+                onPriceChange={setField}
+                onAreaChange={(typeKey, area) => setItem("insulationUnitAreas", typeKey, area)}
+              />
+            </>
           )}
 
           {/* 기본 마진율 바로 아래 — 마진 분배 비율 */}
           {section === "마진" && (
             <MarginDistributionCard
-              material={values.marginMaterialRatio}
-              labor={values.marginLaborRatio}
-              profit={values.marginProfitRatio}
-              onChange={(field, val) => {
-                if (field === "material") setField("marginMaterialRatio", val);
-                else if (field === "labor") setField("marginLaborRatio", val);
-                else setField("marginProfitRatio", val);
-              }}
+              material={form.marginMaterialRatio}
+              labor={form.marginLaborRatio}
+              profit={form.marginProfitRatio}
+              onChange={setField}
             />
           )}
 
@@ -807,40 +695,42 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
             <div className="bg-card rounded-2xl border border-border/60 p-5 space-y-4">
               <label className="flex items-center gap-3 cursor-pointer">
                 <Checkbox
-                  checked={values.vatIncludedByDefault}
+                  checked={form.vatIncludedByDefault}
                   onCheckedChange={(c) => setField("vatIncludedByDefault", c === true)}
                   className="w-5 h-5"
                 />
                 <span className="flex-1">
                   <span className="block font-medium text-foreground text-sm">VAT 포함을 기본값으로</span>
                   <span className="block text-xs text-muted-foreground mt-0.5">새 견적의 부가세 표시 방식</span>
+                  <SavedMark boxes={["vatIncludedByDefault"]} />
                 </span>
               </label>
               <label className="flex items-center gap-3 cursor-pointer">
                 <Checkbox
-                  checked={values.useLossRateByDefault}
+                  checked={form.useLossRateByDefault}
                   onCheckedChange={(c) => setField("useLossRateByDefault", c === true)}
                   className="w-5 h-5"
                 />
                 <span className="flex-1">
                   <span className="block font-medium text-foreground text-sm">자재 로스율을 기본 적용</span>
                   <span className="block text-xs text-muted-foreground mt-0.5">새 견적 만들 때 로스율 토글이 켜진 상태로 시작</span>
+                  <SavedMark boxes={["useLossRateByDefault"]} />
                 </span>
               </label>
-              {/* 로스율 적용 모드 — 자동(지붕형태별) vs 수동(디폴트값) */}
+              {/* 로스율 적용 모드 — 자동(지붕형태별) vs 수동(기본 로스율) */}
               <div className="pt-2 border-t border-border/40">
                 <div className="font-medium text-foreground text-sm mb-2">로스율 적용 방식</div>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { value: "auto", label: "지붕 형태별 자동", desc: "박공 7% · 모임 12% · 멘사드 18% 등" },
-                    { value: "manual", label: "디폴트 항상 적용", desc: `위 ${Math.round(values.defaultLossRate * 100)}% 사용` },
+                    { value: "manual", label: "기본 로스율 항상", desc: `위 ${Math.round(form.defaultLossRate * 100)}% 사용` },
                   ].map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setField("lossRateMode", opt.value as "auto" | "manual")}
+                      onClick={() => setField("lossRateMode", opt.value)}
                       className={`pressable rounded-xl py-2.5 px-3 text-left border ${
-                        values.lossRateMode === opt.value
+                        form.lossRateMode === opt.value
                           ? "border-primary bg-primary/5 text-primary"
                           : "border-border/60 bg-card text-foreground"
                       }`}
@@ -850,8 +740,9 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                     </button>
                   ))}
                 </div>
+                <SavedMark boxes={["lossRateMode"]} />
                 <p className="text-xs text-muted-foreground mt-1.5">
-                  자동 모드 + 지붕 형태 미선택 시엔 디폴트 로스율 사용
+                  자동 모드 + 지붕 형태 미선택 시엔 기본 로스율 사용
                 </p>
               </div>
               <div className="pt-2 border-t border-border/40">
@@ -866,7 +757,7 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                       type="button"
                       onClick={() => setField("substructureMode", opt.value)}
                       className={`pressable rounded-xl py-2.5 text-sm font-semibold border ${
-                        values.substructureMode === opt.value
+                        form.substructureMode === opt.value
                           ? "border-primary bg-primary/5 text-primary"
                           : "border-border/60 bg-card text-foreground"
                       }`}
@@ -875,19 +766,14 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
                     </button>
                   ))}
                 </div>
+                <SavedMark boxes={["substructureMode"]} />
                 <p className="text-xs text-muted-foreground mt-1.5">새 견적 만들 때 지붕/옥상지붕 공사의 하지 기본값</p>
               </div>
             </div>
           )}
           {/* 지붕 형태별 자동 로스율 — 로스율 정책 바로 아래 */}
           {section === "견적 기본값" && (
-            <RoofLossRatesCard
-              overrides={roofShapeLossRates}
-              onChange={(shape, rate) => setRoofShapeLossRates((prev) => {
-                if (rate === undefined) return omitKey(prev, shape);
-                return { ...prev, [shape]: rate };
-              })}
-            />
+            <RoofLossRatesCard overrides={form.roofShapeLossRates} onChange={(shape, rate) => setItem("roofShapeLossRates", shape, rate)} />
           )}
           </Fragment>
           );
@@ -896,49 +782,79 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
 
       <div className="pb-44" />
 
-      {/* Sticky save bar — sits above the BottomNav.
-          평소: [저장 · 활성 갱신] + [다른 이름으로]. 이름 입력 중: [이름][저장][취소]. */}
-      <div className="fixed bottom-28 left-0 right-0 z-30 safe-x pointer-events-none">
-        <div className="max-w-lg mx-auto px-4 pointer-events-auto">
-          {naming ? (
-            <div className="bg-card/95 backdrop-blur rounded-2xl border border-border/60 shadow-lg p-2.5 space-y-2">
-              <p className="text-[11px] text-muted-foreground px-1">
-                {naming === "first" ? "이 단가표를 프리셋으로 저장 (선택)" : "새 프리셋 이름"}
-              </p>
-              <div className="flex gap-2">
-                <Input
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="예: 표준, 겨울 비수기"
-                  className="h-12 rounded-xl text-sm flex-1"
-                  autoFocus
-                />
-                <Button onClick={confirmPresetName} disabled={saving} className="h-12 rounded-xl text-sm px-4 font-semibold">저장</Button>
-                <Button variant="outline" onClick={() => { setNaming(null); setNameInput(""); }} className="h-12 rounded-xl text-sm px-3">{naming === "first" ? "나중에" : "취소"}</Button>
-              </div>
-            </div>
-          ) : (
+      <SaveBar
+        count={changes.length}
+        unknown={unknown !== null}
+        target={unknown ? "앞서 누른 것이 됐는지 먼저 확인합니다" : priceEdits === 0 ? "단가표는 그대로입니다" : `${active ? "" : "새 단가표 "}'${targetName}'에 저장됩니다`}
+        savedText={active ? `'${active.name}' · ${savedAtText(active.savedAt, now)} 저장됨` : onAppDefault ? `${APP_DEFAULT_NAME} 쓰는 중` : `${UNNAMED_NAME} 쓰는 중`}
+        busy={busy}
+        saveLabel={saveLabel}
+        onSave={() => { void save(); }}
+        onShowChanges={() => openSheet({ kind: "changes" })}
+        onCheck={() => { void recheck(false); }}
+        onUndo={active?.canUndo && !companySavedLast && isRecentSave(active.savedAt, now) ? () => { void undoSave(active); } : undefined}
+      />
+
+      <BottomSheet
+        open={sheet.open && !clientView}
+        onClose={() => closeSheet()}
+        title={view?.kind === "changes" ? (dirty ? `${changes.length}개 고침 — 아직 저장 전` : "모두 저장된 값입니다")
+          : view?.kind === "compare" ? `'${view.choice.name}' — 지금과 ${view.choice.changes.length}개 다름`
+          : view?.kind === "switch" ? `고친 단가 ${priceEdits}개가 아직 저장되지 않았습니다`
+          : menuList ? menuList.name : "단가표"}
+        description={view?.kind === "compare" ? "왼쪽이 지금 단가, 오른쪽이 이 단가표의 단가입니다" : undefined}
+        footer={view?.kind === "changes" ? (
+          <>
+            <SheetButton disabled={busy} onClick={() => { void save(); }}>{saveLabel}</SheetButton>
             <div className="flex gap-2">
-              <Button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 h-14 text-base font-semibold rounded-2xl shadow-lg shadow-primary/25 pressable"
-              >
-                {saving ? "저장 중..." : <><Check size={20} className="mr-1.5" />{activeName ? `저장 · '${activeName}' 갱신` : "저장"}</>}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => { setNaming("saveAs"); setNameInput(""); setPickerOpen(false); }}
-                disabled={saving}
-                className="h-14 px-4 text-sm font-semibold rounded-2xl bg-card shadow-lg pressable"
-              >
-                다른 이름으로
-              </Button>
+              <SheetButton variant="outline" disabled={busy} className="flex-1 w-auto" onClick={() => { void askNewName(); }}>새 단가표로 저장</SheetButton>
+              <SheetButton variant="outline" disabled={busy} className="flex-1 w-auto text-destructive" onClick={discardAll}>모두 버리기</SheetButton>
             </div>
-          )}
-        </div>
-      </div>
-    </>
+          </>
+        ) : view?.kind === "compare" ? (
+          <SheetButton disabled={busy} onClick={() => { void pickList(view.choice); }}>&lsquo;{view.choice.name}&rsquo; 쓰기</SheetButton>
+        ) : view?.kind === "switch" ? (
+          <>
+            <SheetButton disabled={busy} onClick={() => { closeSheet(); void switchTo(view.choice.id, true); }}>
+              고친 {priceEdits}개를 &lsquo;{targetName}&rsquo;에 저장하고 &lsquo;{view.choice.name}&rsquo; 쓰기
+            </SheetButton>
+            <SheetButton variant="outline" disabled={busy} onClick={() => { closeSheet(); void switchTo(view.choice.id, false); }}>
+              고친 {priceEdits}개는 버리고 &lsquo;{view.choice.name}&rsquo; 쓰기
+            </SheetButton>
+            <SheetButton variant="ghost" onClick={() => closeSheet()}>그대로 있기</SheetButton>
+          </>
+        ) : undefined}
+      >
+        {view?.kind === "changes" && <ChangeRows changes={changes} onRestore={restore} canRestore={(c) => c.box.id !== "companyName" || saved.companyName === tidyName} />}
+        {view?.kind === "compare" && <ChangeRows changes={view.choice.changes} />}
+        {view?.kind === "menu" && menuList && (
+          <ListMenu
+            key={`${menuList.id}-${sheet.open}`}
+            inUse={menuList.id === activeId}
+            busy={busy}
+            onRename={() => { closeSheet(); setNaming({ kind: "rename", id: menuList.id }); }}
+            onCopy={() => { closeSheet(); setNaming({ kind: "copy", id: menuList.id }); }}
+            onDelete={() => { void deleteList(menuList.id); }}
+          />
+        )}
+      </BottomSheet>
+
+      {naming && (
+        <NameDialog
+          open={!clientView}
+          onClose={() => setNaming(null)}
+          title={naming.kind === "rename" ? "단가표 이름 바꾸기" : naming.kind === "copy" ? `'${nameOf(naming.id)}' 복사` : unnamed ? "단가표 이름 붙이기" : "새 단가표 만들기"}
+          description={naming.kind === "copy" ? "같은 단가로 하나 더 만듭니다. 쓰는 단가표는 그대로입니다."
+            : naming.kind === "new" ? `${priceEdits > 0 ? `고친 ${priceEdits}개를 포함한 지금 단가` : "지금 단가"}를 이 이름으로 저장하고 씁니다.${active ? ` 쓰던 단가표('${active.name}')는 저장된 값 그대로 남습니다.` : ""}`
+            : undefined}
+          initial={naming.kind === "rename" ? nameOf(naming.id) : autoPresetName(lists, naming.kind === "copy" ? nameOf(naming.id) : undefined)}
+          submitLabel={naming.kind === "rename" ? "바꾸기" : naming.kind === "copy" ? "복사" : "저장하고 쓰기"}
+          busy={busy}
+          checking={unknown !== null}
+          onSubmit={(name) => { void submitName(name); }}
+        />
+      )}
+    </SavedTexts.Provider>
   );
 }
 
@@ -948,14 +864,12 @@ export function SettingsForm({ defaultValues, presets = [], activePresetId = nul
  * 유효폭/m당 단가 모두 사용자가 직접 조정 가능. 환산 = convertMPriceToSqmPrice.
  */
 function SteelSheetPricingCard({
-  values, widths, peFoam, onPriceChange, onWidthChange, onPeFoamChange,
+  values, widths, onPriceChange, onWidthChange,
 }: {
-  values: Record<string, number | string | boolean>;
+  values: SettingValues;
   widths: Record<string, number>;
-  peFoam: number;
   onPriceChange: (key: string, v: number) => void;
   onWidthChange: (type: string, mm: number) => void;
-  onPeFoamChange: (v: number) => void;
 }) {
   return (
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
@@ -967,7 +881,7 @@ function SteelSheetPricingCard({
         유효폭 + m당 단가 입력 → ㎡당 환산가 자동 계산 (시공은 ㎡ 기준)
       </p>
       <div className="divide-y divide-border/40">
-        {STEEL_PRICE_KEYS.map(({ type, label, key }) => {
+        {STEEL_ROWS.map(({ type, label, key }) => {
           const pricePerM = Number(values[key] ?? 0);
           const widthMm = widths[type] ?? MATERIAL_EFFECTIVE_WIDTH_MM[type] ?? 700;
           const sqm = pricePerM > 0 ? convertMPriceToSqmPrice(pricePerM, type, widths) : 0;
@@ -985,7 +899,7 @@ function SteelSheetPricingCard({
                   <Input
                     type="number" inputMode="numeric"
                     value={String(widthMm)}
-                    onChange={(e) => onWidthChange(type, parseInt(e.target.value) || 0)}
+                    onChange={(e) => onWidthChange(type, Math.max(0, parseInt(e.target.value) || 0))}
                     className="h-11 text-right pr-9 tabular-nums rounded-xl"
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">mm</span>
@@ -1001,17 +915,21 @@ function SteelSheetPricingCard({
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/m</span>
                 </div>
               </div>
+              <SavedMark boxes={[`materialWidths.${type}`, key]} />
             </div>
           );
         })}
         {/* PE폼 부착 추가비용 — 강판 옵션이라 여기로 (㎡당, 강판 면적에 가산) */}
         <div className="px-5 py-3 flex items-center gap-3 bg-muted/20">
-          <Label className="flex-1 text-sm text-muted-foreground">PE폼 부착 추가 (㎡당)</Label>
+          <div className="flex-1 min-w-0">
+            <Label className="text-sm text-muted-foreground">PE폼 부착 추가 (㎡당)</Label>
+            <SavedMark boxes={["peFoamPricePerSqm"]} />
+          </div>
           <div className="relative w-36 shrink-0">
             <Input
               type="number" inputMode="numeric"
-              value={String(peFoam)}
-              onChange={(e) => onPeFoamChange(parseInt(e.target.value) || 0)}
+              value={String(Number(values.peFoamPricePerSqm ?? 0))}
+              onChange={(e) => onPriceChange("peFoamPricePerSqm", parseInt(e.target.value) || 0)}
               className="h-11 text-right pr-8 font-semibold tabular-nums rounded-xl"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">원</span>
@@ -1031,7 +949,7 @@ function SteelSheetPricingCard({
 function AccessoryPricingCard({
   values, lengths, onPriceChange, onLenChange,
 }: {
-  values: Record<string, number | string | boolean>;
+  values: SettingValues;
   lengths: Record<string, number>;
   onPriceChange: (key: string, perM: number) => void;
   onLenChange: (lenKey: string, mm: number) => void;
@@ -1047,7 +965,7 @@ function AccessoryPricingCard({
       </p>
       <div className="divide-y divide-border/40">
         {/* 규격 기성품 — 규격 + 규격당 가격 → m당 환산 */}
-        {ACCESSORY_SPEC_KEYS.map(({ lenKey, priceKey, label, defaultLenMm }) => {
+        {ACCESSORY_SPEC_ROWS.map(({ lenKey, priceKey, label, defaultLenMm }) => {
           const lenMm = lengths[lenKey] ?? defaultLenMm;
           const perM = Number(values[priceKey] ?? 0);
           const lenM = lenMm / 1000;
@@ -1080,13 +998,17 @@ function AccessoryPricingCard({
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/개</span>
                 </div>
               </div>
+              <SavedMark boxes={[`accessoryLengths.${lenKey}`, priceKey]} />
             </div>
           );
         })}
         {/* 규격 없는 단순 단가 — 처마(m당)/엔드캡(개당) */}
-        {ACCESSORY_FLAT_KEYS.map(({ priceKey, label, unit }) => (
+        {ACCESSORY_FLAT_ROWS.map(({ priceKey, label, unit }) => (
           <div key={priceKey} className="px-5 py-3 flex items-center gap-3">
-            <Label className="flex-1 text-sm text-muted-foreground">{label}</Label>
+            <div className="flex-1 min-w-0">
+              <Label className="text-sm text-muted-foreground">{label}</Label>
+              <SavedMark boxes={[priceKey]} />
+            </div>
             <div className="relative w-36 shrink-0">
               <Input
                 type="number" inputMode="numeric"
@@ -1113,13 +1035,6 @@ function GroupDefaultsCard({
   values: Record<string, { simpleValue?: number }>;
   onChange: (group: string, simpleValue: number | undefined) => void;
 }) {
-  const builtIn = defaultGroupModes(null); // 지붕 기준 built-in (스틸방수 차이는 체크 기본뿐)
-  const ROWS: { group: string; label: string; unit: string; pct?: boolean }[] = [
-    { group: "bending",   label: "절곡 (㎡당)",            unit: "원/㎡" },
-    { group: "finishing", label: "마감재 기성품 (㎡당)",   unit: "원/㎡" },
-    { group: "accessory", label: "부자재 (자재비 대비)",   unit: "%", pct: true },
-    { group: "gutter",    label: "물받이 부속 (m당)",      unit: "원/m" },
-  ];
   return (
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
       <div className="px-5 pt-4 pb-2 flex items-center gap-2">
@@ -1127,16 +1042,18 @@ function GroupDefaultsCard({
         <h2 className="font-semibold text-foreground">추가 자재 기본값 (심플 모드)</h2>
       </div>
       <p className="px-5 pb-2 text-[11px] text-muted-foreground">
-        견적의 추가 자재 4그룹이 자동 계산에 쓰는 기본값. 비워두면 공장 기본.
+        견적의 추가 자재 4그룹이 자동 계산에 쓰는 기본값. 비워 두면 앱 기본값.
       </p>
       <div className="divide-y divide-border/40">
-        {ROWS.map(({ group, label, unit, pct }) => {
+        {GROUP_DEFAULT_ROWS.map(({ group, label, unit, pct, base }) => {
           const saved = values[group]?.simpleValue;
-          const base = builtIn[group as keyof typeof builtIn]?.simpleValue ?? 0;
           const placeholder = pct ? String(Math.round(base * 1000) / 10) : String(base);
           return (
             <div key={group} className="px-5 py-3 flex items-center gap-3">
-              <Label className="flex-1 text-sm text-muted-foreground">{label}</Label>
+              <div className="flex-1 min-w-0">
+                <Label className="text-sm text-muted-foreground">{label}</Label>
+                <SavedMark boxes={[`catalogDefaults.${group}`]} />
+              </div>
               <div className="relative w-32 shrink-0">
                 <BufferedNumberInput
                   value={saved}
@@ -1159,8 +1076,8 @@ function GroupDefaultsCard({
 }
 
 /**
- * 카탈로그 아이템 단가 카드 — 천보 기본가 위에 업체별 실거래가 override (~40개).
- * 기본 접힘. 빈 칸 = 천보 기본가(placeholder 표시). 기성품 용마루 자동 라인에도 적용.
+ * 기성품 단가 카드 — 앱 기본값(천보 단가표) 위에 업체별 실거래가 override.
+ * 기본 접힘. 빈 칸 = 앱 기본값(placeholder 표시). 기성품 용마루 자동 라인에도 적용.
  */
 function CatalogPricesCard({
   overrides, onChange,
@@ -1180,14 +1097,14 @@ function CatalogPricesCard({
       >
         <span className="text-lg">🏷️</span>
         <h2 className="font-semibold text-foreground flex-1">
-          카탈로그 단가표{changedCount > 0 && <span className="ml-2 text-xs font-semibold text-primary">{changedCount}개 변경됨</span>}
+          기성품 단가{changedCount > 0 && <span className="ml-2 text-xs font-semibold text-primary">내 단가 {changedCount}개</span>}
         </h2>
         <span className="text-xs text-muted-foreground">{open ? "접기" : "펼치기"}</span>
       </button>
       {open && (
         <div className="px-5 pb-4">
           <p className="text-[11px] text-muted-foreground mb-2">
-            빈 칸 = 천보 기본가. 여기 단가는 기성품 자동 라인과 상세 모드 양쪽에 적용.
+            빈 칸 = 앱 기본값(천보 단가표). 여기 단가는 기성품 자동 라인과 상세 모드 양쪽에 적용.
           </p>
           {CATALOG_CATEGORIES.map((cat) => {
             const items = grouped[cat.value];
@@ -1198,7 +1115,7 @@ function CatalogPricesCard({
                 <div className="divide-y divide-border/30">
                   {items.map((item) => (
                     <div key={item.key} className="py-1.5 flex items-center gap-2">
-                      <span className="flex-1 text-xs text-foreground">{item.label}</span>
+                      <span className="flex-1 min-w-0 text-xs text-foreground">{item.label}<SavedMark boxes={[`catalogPrices.${item.key}`]} /></span>
                       <div className="relative w-28 shrink-0">
                         <Input
                           type="number" inputMode="numeric"
@@ -1225,7 +1142,7 @@ function CatalogPricesCard({
 }
 
 /**
- * 두께 배수 카드 — 0.45t 기준가에 곱하는 두께별 배수. 빈 칸 = 공장 기본.
+ * 두께 배수 카드 — 0.45t 기준가에 곱하는 두께별 배수. 빈 칸 = 앱 기본값.
  */
 function ThicknessMultCard({
   overrides, onChange,
@@ -1233,11 +1150,6 @@ function ThicknessMultCard({
   overrides: Record<string, number>;
   onChange: (t: string, mult: number | undefined) => void;
 }) {
-  const ROWS = [
-    { t: "0.4", base: 0.92 },
-    { t: "0.5", base: 1.08 },
-    { t: "0.6", base: 1.22 },
-  ];
   return (
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
       <div className="px-5 pt-4 pb-2 flex items-center gap-2">
@@ -1248,9 +1160,12 @@ function ThicknessMultCard({
         0.45t 단가 × 배수 = 해당 두께 단가. 0.45t = 기준(1.0) 고정.
       </p>
       <div className="divide-y divide-border/40">
-        {ROWS.map(({ t, base }) => (
+        {THICKNESS_ROWS.map(({ t, base }) => (
           <div key={t} className="px-5 py-3 flex items-center gap-3">
-            <Label className="flex-1 text-sm text-muted-foreground">{t}t</Label>
+            <div className="flex-1 min-w-0">
+              <Label className="text-sm text-muted-foreground">{t}t</Label>
+              <SavedMark boxes={[`thicknessMultipliers.${t}`]} />
+            </div>
             <div className="relative w-28 shrink-0">
               <Input
                 type="number" inputMode="decimal" step={0.01}
@@ -1272,7 +1187,7 @@ function ThicknessMultCard({
 }
 
 /**
- * 지붕형태별 자동 로스율 카드 — 로스율 '자동' 모드가 쓰는 형태별 값. 빈 칸 = 공장 기본.
+ * 지붕형태별 자동 로스율 카드 — 로스율 '자동' 모드가 쓰는 형태별 값. 빈 칸 = 앱 기본값.
  */
 function RoofLossRatesCard({
   overrides, onChange,
@@ -1280,7 +1195,6 @@ function RoofLossRatesCard({
   overrides: Record<string, number>;
   onChange: (shape: string, rate: number | undefined) => void;
 }) {
-  const shapes = ROOF_SHAPES.filter((s) => s.value !== "other");
   return (
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
       <div className="px-5 pt-4 pb-2 flex items-center gap-2">
@@ -1288,15 +1202,18 @@ function RoofLossRatesCard({
         <h2 className="font-semibold text-foreground">지붕 형태별 자동 로스율</h2>
       </div>
       <p className="px-5 pb-2 text-[11px] text-muted-foreground">
-        로스율 &quot;자동&quot; 모드에서 지붕 형태별로 적용되는 값. 빈 칸 = 공장 기본.
+        로스율 &quot;자동&quot; 모드에서 지붕 형태별로 적용되는 값. 빈 칸 = 앱 기본값.
       </p>
       <div className="divide-y divide-border/40">
-        {shapes.map((s) => {
-          const base = Math.round((lossRateForRoofShape(s.value) ?? 0) * 1000) / 10;
+        {ROOF_LOSS_ROWS.map((s) => {
+          const base = Math.round(s.base * 1000) / 10;
           const saved = overrides[s.value];
           return (
             <div key={s.value} className="px-5 py-3 flex items-center gap-3">
-              <Label className="flex-1 text-sm text-muted-foreground">{s.label} <span className="text-[10px]">({s.desc})</span></Label>
+              <div className="flex-1 min-w-0">
+                <Label className="text-sm text-muted-foreground">{s.label} <span className="text-[10px]">({s.desc})</span></Label>
+                <SavedMark boxes={[`roofShapeLossRates.${s.value}`]} />
+              </div>
               <div className="relative w-24 shrink-0">
                 <BufferedNumberInput
                   value={saved}
@@ -1328,13 +1245,9 @@ function RoofLossRatesCard({
 function SubstructurePricingCard({
   values, onChange,
 }: {
-  values: Record<string, number | string | boolean>;
+  values: SettingValues;
   onChange: (key: string, v: number) => void;
 }) {
-  const ROWS: { priceKey: string; coeffKey: string; label: string; spec: string }[] = [
-    { priceKey: "substructureWoodPricePerPiece",  coeffKey: "substructureWoodPiecesPerSqm",  label: "목재 하지", spec: "40×50×3.6m 낙송" },
-    { priceKey: "substructureSteelPricePerPiece", coeffKey: "substructureSteelPiecesPerSqm", label: "철재 하지", spec: "아연각관 40×40×6m" },
-  ];
   return (
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
       <div className="px-5 pt-4 pb-2 flex items-center gap-2">
@@ -1345,7 +1258,7 @@ function SubstructurePricingCard({
         개당 매입단가 × ㎡당 개수(격자 기준) → ㎡당 환산. 견적엔 개수로 떨어짐.
       </p>
       <div className="divide-y divide-border/40">
-        {ROWS.map(({ priceKey, coeffKey, label, spec }) => {
+        {SUBSTRUCTURE_ROWS.map(({ priceKey, coeffKey, label, spec }) => {
           const pricePerPiece = Number(values[priceKey] ?? 0);
           const piecesPerSqm = Number(values[coeffKey] ?? 0);
           const perSqm = Math.round(pricePerPiece * piecesPerSqm);
@@ -1380,6 +1293,7 @@ function SubstructurePricingCard({
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">개/㎡</span>
                 </div>
               </div>
+              <SavedMark boxes={[priceKey, coeffKey]} />
             </div>
           );
         })}
@@ -1395,7 +1309,7 @@ function SubstructurePricingCard({
 function BendingPricingCard({
   values, onChange,
 }: {
-  values: Record<string, number | string | boolean>;
+  values: SettingValues;
   onChange: (key: string, v: number) => void;
 }) {
   const unit = Number(values.bendingPricePerMmPer3m ?? 0);
@@ -1411,7 +1325,10 @@ function BendingPricingCard({
       <div className="divide-y divide-border/40">
         {/* 기준 단가 행 */}
         <div className="px-5 py-3 flex items-center gap-3">
-          <Label className="flex-1 text-sm text-muted-foreground">절곡 단가 (1mm × 3m 기준)</Label>
+          <div className="flex-1 min-w-0">
+            <Label className="text-sm text-muted-foreground">절곡 단가 (1mm × 3m 기준)</Label>
+            <SavedMark boxes={["bendingPricePerMmPer3m"]} />
+          </div>
           <div className="relative w-36 shrink-0">
             <Input
               type="number" inputMode="numeric"
@@ -1422,7 +1339,7 @@ function BendingPricingCard({
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원</span>
           </div>
         </div>
-        {BENDING_PART_KEYS.map(({ key, label }) => {
+        {BENDING_ROWS.map(({ key, label }) => {
           const widthMm = Number(values[key] ?? 0);
           const per3m = widthMm > 0 && unit > 0 ? widthMm * unit : 0;
           return (
@@ -1443,6 +1360,7 @@ function BendingPricingCard({
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">mm</span>
               </div>
+              <SavedMark boxes={[key]} />
             </div>
           );
         })}
@@ -1459,7 +1377,7 @@ function BendingPricingCard({
 function ConsumablesPricingCard({
   values, onChange,
 }: {
-  values: Record<string, number | string | boolean>;
+  values: SettingValues;
   onChange: (key: string, v: number) => void;
 }) {
   return (
@@ -1474,6 +1392,7 @@ function ConsumablesPricingCard({
       <div className="divide-y divide-border/40">
         <ScrewRow
           label="스크류 (대)"
+          boxes={["screwLargePerBag", "screwLargePerSqm"]}
           perPiece={Number(values.screwLargePrice ?? 0)}
           perBag={Number(values.screwLargePerBag ?? 0)}
           coeff={Number(values.screwLargePerSqm ?? 0)}
@@ -1485,6 +1404,7 @@ function ConsumablesPricingCard({
         />
         <ScrewRow
           label="스크류 (소)"
+          boxes={["screwSmallPerBag", "screwSmallPerBendM"]}
           perPiece={Number(values.screwSmallPrice ?? 0)}
           perBag={Number(values.screwSmallPerBag ?? 0)}
           coeff={Number(values.screwSmallPerBendM ?? 0)}
@@ -1522,6 +1442,7 @@ function ConsumablesPricingCard({
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">m/개</span>
             </div>
           </div>
+          <SavedMark boxes={["siliconePrice", "siliconeCoverageM"]} />
         </div>
       </div>
     </div>
@@ -1533,9 +1454,10 @@ function ConsumablesPricingCard({
  * 1개당 = round(봉지가격 / 봉지개수) 저장. InsulationRow 와 동일 패턴.
  */
 function ScrewRow({
-  label, perPiece, perBag, coeff, coeffUnit, areaDriven, onPerBagChange, onPerPieceChange, onCoeffChange,
+  label, boxes, perPiece, perBag, coeff, coeffUnit, areaDriven, onPerBagChange, onPerPieceChange, onCoeffChange,
 }: {
   label: string;
+  boxes: string[];
   perPiece: number;
   perBag: number;
   coeff: number;
@@ -1622,6 +1544,7 @@ function ScrewRow({
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">{coeffUnit}</span>
         </div>
       </div>
+      <SavedMark boxes={boxes} />
     </div>
   );
 }
@@ -1633,18 +1556,11 @@ function ScrewRow({
 function InsulationPricingCard({
   values, unitAreas, onPriceChange, onAreaChange,
 }: {
-  values: Record<string, number | string | boolean>;
+  values: SettingValues;
   unitAreas: Record<string, number>;
   onPriceChange: (key: string, perSqm: number) => void;
   onAreaChange: (typeKey: string, area: number) => void;
 }) {
-  // 판재(EPS/XPS/PIR)는 장 단위(보통 0.72㎡=600×1200), 열반사는 롤(보통 36㎡=1.2×30).
-  const ROWS = [
-    { typeKey: "eps",            priceKey: "insulationPriceEps",            label: "스티로폼 (EPS)",    unitLabel: "장", defaultArea: 0.72 },
-    { typeKey: "xps",            priceKey: "insulationPriceXps",            label: "아이소핑크 (XPS)",  unitLabel: "장", defaultArea: 0.72 },
-    { typeKey: "pir",            priceKey: "insulationPricePir",            label: "경질우레탄폼 (PIR)", unitLabel: "장", defaultArea: 0.72 },
-    { typeKey: "thermalReflect", priceKey: "insulationPriceThermalReflect", label: "열반사단열재",      unitLabel: "롤", defaultArea: 36 },
-  ];
   return (
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
       <div className="px-5 pt-4 pb-2 flex items-center gap-2">
@@ -1655,10 +1571,11 @@ function InsulationPricingCard({
         판/롤 면적(㎡) + 장/롤당 가격 입력 → ㎡당 단가 자동 환산. 면적 0이면 ㎡당 직접 입력.
       </p>
       <div className="divide-y divide-border/40">
-        {ROWS.map((row) => (
+        {INSULATION_ROWS.map((row) => (
           <InsulationRow
             key={row.typeKey}
             label={row.label}
+            boxes={[`insulationUnitAreas.${row.typeKey}`, row.priceKey]}
             unitLabel={row.unitLabel}
             perSqm={Number(values[row.priceKey] ?? 0)}
             area={unitAreas[row.typeKey] ?? 0}
@@ -1677,9 +1594,10 @@ function InsulationPricingCard({
  * 면적 0이면 가격 입력칸이 곧 ㎡당 (환산 없음).
  */
 function InsulationRow({
-  label, unitLabel, perSqm, area, onAreaChange, onPerSqmChange,
+  label, boxes, unitLabel, perSqm, area, onAreaChange, onPerSqmChange,
 }: {
   label: string;
+  boxes: string[];
   unitLabel: string;  // "장" | "롤"
   perSqm: number;
   area: number;
@@ -1744,6 +1662,7 @@ function InsulationRow({
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">{area > 0 ? `원/${unitLabel}` : "원/㎡"}</span>
         </div>
       </div>
+      <SavedMark boxes={boxes} />
     </div>
   );
 }
@@ -1830,6 +1749,7 @@ function SealAndNoticeCard({
             className="text-sm rounded-xl resize-none"
           />
           <p className="text-[10px] text-muted-foreground mt-1">PDF에 1, 2, ... 자동 번호 매겨짐</p>
+          <SavedMark boxes={["noticeText"]} />
         </div>
       </div>
     </div>
@@ -1853,7 +1773,7 @@ function MarginDistributionCard({
   material: number;
   labor: number;
   profit: number;
-  onChange: (field: "material" | "labor" | "profit", val: number) => void;
+  onChange: (key: string, val: number) => void;
 }) {
   const matPct = Math.round(material * 100);
   const labPct = Math.round(labor * 100);
@@ -1862,9 +1782,9 @@ function MarginDistributionCard({
   const isOk = sum === 100;
 
   function reset() {
-    onChange("material", 0.5);
-    onChange("labor", 0.25);
-    onChange("profit", 0.25);
+    onChange("marginMaterialRatio", 0.5);
+    onChange("marginLaborRatio", 0.25);
+    onChange("marginProfitRatio", 0.25);
   }
 
   return (
@@ -1882,18 +1802,23 @@ function MarginDistributionCard({
         </span>
       </p>
       <div className="divide-y divide-border/40 mt-2">
-        {(["material", "labor", "profit"] as const).map((field) => {
-          const val = field === "material" ? matPct : field === "labor" ? labPct : proPct;
-          const label = field === "material" ? "자재에 분배" : field === "labor" ? "인건비에 분배" : "이윤 (별도 라인)";
+        {[
+          { key: "marginMaterialRatio", val: matPct, label: "자재에 분배" },
+          { key: "marginLaborRatio", val: labPct, label: "인건비에 분배" },
+          { key: "marginProfitRatio", val: proPct, label: "이윤 (별도 라인)" },
+        ].map(({ key, val, label }) => {
           return (
-            <div key={field} className="px-5 py-3 flex items-center gap-3">
-              <Label className="flex-1 text-sm text-muted-foreground">{label}</Label>
+            <div key={key} className="px-5 py-3 flex items-center gap-3">
+              <div className="flex-1 min-w-0">
+                <Label className="text-sm text-muted-foreground">{label}</Label>
+                <SavedMark boxes={[key]} />
+              </div>
               <div className="relative w-28 shrink-0">
                 <Input
                   type="number"
                   inputMode="numeric"
                   value={String(val)}
-                  onChange={(e) => onChange(field, (parseInt(e.target.value) || 0) / 100)}
+                  onChange={(e) => onChange(key, (parseInt(e.target.value) || 0) / 100)}
                   className="h-11 text-right pr-8 font-semibold text-foreground tabular-nums border-border/60 rounded-xl"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium pointer-events-none">%</span>

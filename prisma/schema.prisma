@@ -194,6 +194,10 @@ model PricingSettings {
   // 이미 보낸 견적서와 번호가 겹쳤다 (2026-12-25). 서버만 쓴다 (설정 저장·프리셋 대상 아님).
   lastEstimateNumber   String?
 
+  // 최근에 처리한 설정·단가표 요청의 번호 (lib/settings-request) — 응답이 끊긴 화면이 됐는지 확인한다. "-번호" 는 안 된 것으로
+  // 답한 요청이라 늦게 도착해도 하지 않는다. 서버만 쓴다 (설정 저장·프리셋 대상 아님).
+  recentRequests       String[] @default([])
+
   // 활성 프리셋 — 현재 설정이 어느 프리셋에서 왔는지 추적. null = 아직 프리셋 없음(공장/초기).
   // 프리셋은 PricingSettings 에 값을 복사하는 방식이라 FK relation 은 두지 않음 (느슨한 참조).
   activePresetId String?

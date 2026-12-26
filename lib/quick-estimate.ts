@@ -10,7 +10,7 @@
  * 오류 문구는 번개 견적 화면에 있는 칸(유형·면적·평당가) 기준으로 쓴다 — 화면에 없는 칸 이름을 보여 주지 않는다.
  */
 import type { PricingSettings } from "@prisma/client";
-import { calcFromSupplyPrice, sqmToPyeong } from "./calculations";
+import { calcFromSupplyPrice, calcTotals, pyeongToSqm, sqmToPyeong } from "./calculations";
 import { defaultEstimatePayload, workDaysDivisor } from "./estimate-defaults";
 import {
   assertMoneyFitsDb, computeEstimate, DB_INT_MAX, InputError, MAX_AREA_M2, MAX_WORK_DAYS, MIN_AREA_M2,
@@ -171,6 +171,32 @@ export function previewQuickEstimate(
     return { ok: true, pyeong: sqmToPyeong(areaM2), totalCost, lineCount: lineItemDrafts.length, vatIncluded, pricing };
   } catch (e) {
     if (e instanceof InputError) return { ok: false, error: e.message, suggestFullForm: e instanceof QuickNeedsFullFormError };
+    throw e;
+  }
+}
+
+export type SampleEstimate =
+  | { ok: true; totalCost: number; marginAmount: number; supplyPrice: number; finalPrice: number; vatIncluded: boolean; pyeongPrice: number; workerCount: number; workDays: number }
+  | { ok: false; error: string };
+
+/**
+ * 예시 견적 — 이 단가로 새 견적 폼에 유형·평수만 넣고 만들면 나오는 금액 (마진은 설정의 기본 마진율).
+ * '내 단가표 만들기' 화면이 숫자를 고칠 때마다 다시 계산해 보여 준다.
+ */
+export function sampleEstimate(settings: PricingSettings, constructionType: ConstructionType, pyeong: number): SampleEstimate {
+  try {
+    const areaM2 = pyeongToSqm(pyeong);
+    const input = quickEstimateInput(settings, constructionType, areaM2);
+    const { lineItemDrafts } = computeEstimate(settings, input);
+    const totals = calcTotals(lineItemDrafts, settings.defaultMarginRate, settings.vatIncludedByDefault);
+    assertMoneyFitsDb(lineItemDrafts, totals);
+    return {
+      ok: true, totalCost: totals.totalCost, marginAmount: totals.marginAmount, supplyPrice: totals.supplyPrice, finalPrice: totals.finalPrice,
+      vatIncluded: settings.vatIncludedByDefault, pyeongPrice: Math.round(totals.supplyPrice / sqmToPyeong(areaM2)),
+      workerCount: input.workerCount, workDays: input.workDays,
+    };
+  } catch (e) {
+    if (e instanceof InputError) return { ok: false, error: e.message };
     throw e;
   }
 }

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLineItems } from "../calculations";
 import { parseEstimateBody } from "../estimate-input";
 import { FACTORY_DEFAULTS } from "../defaults";
-import { SCREEN_OUTDATED, PRESET_CHANGED, PRESET_CHANGED_LOAD, UNDO_DONE, UNDO_OUTDATED } from "../messages";
+import { SCREEN_OUTDATED, PRESET_CHANGED } from "../messages";
 import { changedEntries, rebaseEntries } from "../settings-diff";
 import type { PricingSettings } from "@prisma/client";
 
@@ -22,7 +22,7 @@ const { db, tx, removed } = vi.hoisted(() => {
     },
     pricingPreset: {
       findFirst: vi.fn(async ({ where }: { where: Row }) => (preset(where.id) ? { ...preset(where.id) } : null)),
-      findMany: vi.fn(async () => db.presets.map((p) => ({ name: p.name }))),
+      findMany: vi.fn(async () => db.presets.map((p) => ({ ...p }))),
       findUniqueOrThrow: vi.fn(async ({ where }: { where: Row }) => ({ ...preset(where.id) })),
       create: vi.fn(async ({ data }: { data: Row }) => { const p = { ...data, id: `p${db.presets.length + 1}`, prevSnapshotJson: null, updatedAt: new Date(++clock) }; db.presets.push(p); return { ...p }; }),
       update: vi.fn(async ({ where, data }: { where: Row; data: Row }) => {
@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   removed.length = 0;
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
-  db.settings = { ...FACTORY_DEFAULTS, userId: "u1", companyName: "가상지붕", activePresetId: null };
+  db.settings = { ...FACTORY_DEFAULTS, userId: "u1", companyName: "가상지붕", activePresetId: null, updatedAt: new Date(0) };
   db.site = { id: "s1", userId: "u1", photos: [] };
   db.presets = [];
 });
@@ -141,15 +141,15 @@ describe("설정 — 바꾼 칸만 저장", () => {
 
   it("먼저 열어 둔 화면에서 계좌만 저장해도 그새 바뀐 단가가 남는다", async () => {
     db.settings = { ...db.settings, dailyWage: 350_000, catalogPrices: { a: 111 }, activePresetId: "p1" };
-    const res = await post({ bankAccount: "신한 1", mapChanges: { catalogPrices: { b: 222 } }, basePresetId: "p1" });
+    const res = await post({ bankAccount: "신한 1", mapChanges: { catalogPrices: { b: 222 } }, basePresetId: "p1", saveList: true });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ dailyWage: 350_000, bankAccount: "신한 1", catalogPrices: { a: 111, b: 222 } });
   });
 
-  it("맵에서 null 은 지움(공장 기본값), 모르는 맵·잘못된 값은 버린다", async () => {
+  it("맵에서 null 은 지움(앱 기본값), 모르는 맵은 버린다", async () => {
     db.settings.catalogPrices = { a: 1, b: 2 };
     db.settings.catalogDefaults = { finishing: { simpleValue: 10 }, gutter: { simpleValue: 20 } };
-    await post({ basePresetId: null, mapChanges: { catalogPrices: { a: null, c: -5 }, catalogDefaults: { gutter: { simpleValue: 30 } }, baselineData: { x: 1 } } });
+    await post({ basePresetId: null, saveList: true, mapChanges: { catalogPrices: { a: null }, catalogDefaults: { gutter: { simpleValue: 30 } }, baselineData: { x: 1 } } });
     expect(db.settings.catalogPrices).toEqual({ b: 2 });
     expect(db.settings.catalogDefaults).toEqual({ finishing: { simpleValue: 10 }, gutter: { simpleValue: 30 } });
     expect(tx.pricingSettings.update.mock.calls[0][0].data).not.toHaveProperty("baselineData");
@@ -157,104 +157,20 @@ describe("설정 — 바꾼 칸만 저장", () => {
 
   it("다른 화면에서 단가표를 바꿨으면 저장하지 않는다 ('표준'에 '겨울' 단가가 들어가지 않게)", async () => {
     db.settings.activePresetId = "winter";
-    const res = await post({ dailyWage: 1, basePresetId: "standard" });
+    const res = await post({ dailyWage: 1, basePresetId: "standard", saveList: true });
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: PRESET_CHANGED, code: "settings_stale" });
     expect(tx.pricingSettings.update).not.toHaveBeenCalled();
   });
 
-  it("단가를 통째로 보내는 예전 화면은 거절한다", async () => {
-    const res = await post({ companyName: "가상지붕", dailyWage: 300_000 });
+  it.each([
+    ["단가를 통째로 보내는 화면", { companyName: "가상지붕", dailyWage: 300_000 }],
+    ["단가표를 따로 저장하는 화면", { dailyWage: 310_000, basePresetId: null, newPresetName: "겨울" }],
+  ])("배포 전에 열어 둔 화면은 거절한다 — %s", async (_n, body) => {
+    const res = await post(body);
     expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe("settings_stale");
+    expect(await res.json()).toEqual({ error: SCREEN_OUTDATED, code: "settings_stale" });
     expect(tx.pricingSettings.update).not.toHaveBeenCalled();
-  });
-
-  it("공장 기본값 저장 = 단가 전부 + 활성 프리셋 해제", async () => {
-    db.settings = { ...db.settings, dailyWage: 1, catalogPrices: { a: 1 }, activePresetId: "p1" };
-    await post({ ...FACTORY_DEFAULTS, basePresetId: "p1", activePresetId: null });
-    expect(db.settings).toMatchObject({ dailyWage: FACTORY_DEFAULTS.dailyWage, catalogPrices: {}, activePresetId: null });
-  });
-});
-
-describe("단가표 — 다른 화면의 새 단가를 섞거나 되돌리지 않는다", () => {
-  const call = async (path: string, method: "POST" | "PATCH", body: unknown) => {
-    const req = new Request("http://localhost" + path, { method, body: JSON.stringify(body) });
-    const id = path.split("/api/presets/")[1];
-    const res = id
-      ? await (await import("../../app/api/presets/[id]/route")).PATCH(req, { params: Promise.resolve({ id }) })
-      : path === "/api/presets"
-        ? await (await import("../../app/api/presets/route")).POST(req)
-        : await (await import("../../app/api/settings/route")).POST(req);
-    return { status: res.status, body: await res.json() };
-  };
-  const set = (b: Row) => call("/api/settings", "POST", { basePresetId: db.settings.activePresetId, ...b });
-  const wage = (id: string) => (db.presets.find((p) => p.id === id)!.snapshotJson as Row).dailyWage;
-  const start = async () => {
-    await set({ dailyWage: 300_000 });
-    return (await call("/api/presets", "POST", { name: "표준", basePresetId: null })).body.id as string;
-  };
-
-  it("바로 되돌리면 저장 전 값으로", async () => {
-    const id = await start();
-    await set({ dailyWage: 320_000 });
-    const saved = await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    expect(wage(id)).toBe(320_000);
-    expect((await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: saved.body.savedAt })).status).toBe(200);
-    expect([wage(id), db.settings.dailyWage, db.settings.activePresetId]).toEqual([300_000, 300_000, id]);
-    // 응답이 끊겨 다시 누르면 — 이미 끝난 일이니 [새로고침]이 붙는 안내로
-    expect(await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: saved.body.savedAt }))
-      .toEqual({ status: 409, body: { error: UNDO_DONE, code: "settings_stale" } });
-  });
-
-  it("그 뒤에 다른 화면에서 또 저장했으면 앞 저장의 되돌리기는 거절", async () => {
-    const id = await start();
-    await set({ dailyWage: 320_000 });
-    const pc = await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    await set({ skyliftDailyCost: 600_000 });
-    await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    const undo = await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: pc.body.savedAt });
-    expect(undo).toEqual({ status: 409, body: { error: UNDO_OUTDATED, code: "settings_stale" } });
-    expect([db.settings.dailyWage, db.settings.skyliftDailyCost]).toEqual([320_000, 600_000]);
-  });
-
-  it("다른 화면의 저장이 설정에만 들어갔어도(단가표 갱신 실패) 되돌리기는 거절", async () => {
-    const id = await start();
-    await set({ dailyWage: 320_000 });
-    const pc = await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    await set({ skyliftDailyCost: 600_000 });
-    expect((await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: pc.body.savedAt })).status).toBe(409);
-    expect(db.settings.skyliftDailyCost).toBe(600_000);
-  });
-
-  it("단가가 그대로인 저장은 앞 저장의 되돌리기를 망치지 않는다", async () => {
-    const id = await start();
-    await set({ dailyWage: 30_000 }); // 잘못 친 값
-    const first = await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    await set({ bankAccount: "가상은행 1" });
-    const second = await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    expect([first.body.canUndo, second.body.canUndo]).toEqual([true, false]);
-    expect((await call(`/api/presets/${id}`, "PATCH", { action: "undo", savedAt: first.body.savedAt })).status).toBe(200);
-    expect([wage(id), db.settings.dailyWage, db.settings.bankAccount]).toEqual([300_000, 300_000, "가상은행 1"]);
-  });
-
-  it("다른 화면에서 이름 없이 저장한 단가를, 예전 화면의 불러오기가 덮어쓰지 않는다", async () => {
-    const id = await start();
-    db.settings = { ...db.settings, dailyWage: 275_000, activePresetId: null }; // 폰: 공장 기본값 → 고쳐서 저장
-    const load = await call(`/api/presets/${id}`, "PATCH", { action: "activate", basePresetId: id });
-    expect(load).toEqual({ status: 409, body: { error: PRESET_CHANGED_LOAD, code: "settings_stale" } });
-    expect(db.settings.dailyWage).toBe(275_000);
-    expect((await call(`/api/presets/${id}`, "PATCH", { action: "activate", basePresetId: null })).status).toBe(200);
-    expect([db.settings.dailyWage, db.settings.activePresetId]).toEqual([300_000, id]);
-  });
-
-  it("저장과 덮어쓰기 사이에 다른 단가표를 불러왔으면 덮어쓰기도, 새 이름 저장도 거절", async () => {
-    const id = await start();
-    db.settings = { ...db.settings, dailyWage: 111_111, activePresetId: "winter" };
-    const over = await call(`/api/presets/${id}`, "PATCH", { action: "overwrite" });
-    expect(over).toEqual({ status: 409, body: { error: PRESET_CHANGED, code: "settings_stale" } });
-    expect((await call("/api/presets", "POST", { name: "여름", basePresetId: id })).status).toBe(409);
-    expect([wage(id), db.presets.length, db.settings.activePresetId]).toEqual([300_000, 1, "winter"]);
   });
 });
 

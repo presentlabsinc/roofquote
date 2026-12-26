@@ -22,7 +22,7 @@
 | 스토리지 | Supabase Storage | `site-photos` 버킷 |
 | PDF | @react-pdf/renderer | 서버사이드 렌더 |
 | 공유 | Web Share API (Level 2, 파일 첨부) | 카톡 보내기 = PDF 파일 + 요약문 → 파일 공유 불가 브라우저는 PDF 저장 + 요약문 복사 |
-| 테스트 | vitest | `npm test` — 계산 엔진 + 프리셋 스냅샷 |
+| 테스트 | vitest | `npm test` — 계산 엔진 + 단가표 등 |
 | 배포 | Vercel (icn1 Seoul) | main 푸시 = 자동 배포 |
 
 ---
@@ -75,8 +75,8 @@ roofquote/
 │   ├── auth/callback/                               # OAuth 리턴 URL → 세션 교환
 │   ├── api/                                         # API routes (전부 로그인 필수, userId 스코프)
 │   │   ├── auth/logout/                             # POST 로그아웃
-│   │   ├── settings/                                # GET/POST 단가 설정
-│   │   ├── presets/                                 # GET/POST 단가 프리셋 + [id]/ (activate/overwrite/rename/delete)
+│   │   ├── settings/                                # POST 단가 설정 저장 · check/ 응답이 끊긴 요청이 됐는지
+│   │   ├── presets/                                 # 단가표 — POST 복사 · use/ 다른 단가표 쓰기 · [id]/ 단가 저장 전으로·이름·삭제
 │   │   ├── sites/                                   # 현장 CRUD
 │   │   │   ├── [id]/                                # 현장 상세/수정/삭제
 │   │   │   ├── [id]/estimates/                      # POST 새 견적 생성 (라인아이템 자동 계산)
@@ -86,7 +86,7 @@ roofquote/
 │   │   ├── estimates/[eid]/sent-pdf/                # POST 공유한 PDF 보관(비공개 버킷) · GET 보관본 목록
 │   │   ├── estimates/[eid]/sent-pdf/[name]/         # GET 보관본 한 부 (보낸 그대로, inline)
 │   │   └── upload/                                  # POST 사진 업로드 → Supabase Storage URL 반환
-│   ├── settings/                                    # 단가 설정 (프리셋 바 + 단가표 카드들)
+│   ├── settings/                                    # 단가 설정 (단가표 목록 + 단가 카드들) + start/ 내 단가표 만들기
 │   ├── sites/
 │   │   ├── new/                                     # 새 현장 등록 폼
 │   │   └── [id]/
@@ -113,7 +113,8 @@ roofquote/
 │   ├── calculations.ts                              # buildLineItems / calcTotals / calcFromFinalPrice / 자재 자동 추정
 │   ├── types.ts                                     # ConstructionType, ScopeFlags, FinishingMethods, PricingOverrides 등
 │   ├── catalog.ts                                   # 천보 실단가 카탈로그 + 4그룹 정의 + 유형별 기본값
-│   ├── presets.ts                                   # 프리셋 스냅샷 범위 (단가·계수만, 회사정보 제외)
+│   ├── presets.ts                                   # 단가표에 담는 범위 (단가·계수만, 회사정보 제외)
+│   ├── price-list.ts · setting-boxes.ts             # 단가표 저장 규칙(서버 전용) / 설정 화면의 칸 목록·비교(순수)
 │   ├── estimate-draft.ts                            # 견적 폼 초안 자동 저장 (브라우저 localStorage, 14일)
 │   ├── estimate-defaults.ts                         # 새 견적 기본값·면적 자동값 (폼·번개 견적 공용)
 │   ├── estimate-create.ts                           # 견적 생성 공용 (번호·라인·합계·스냅샷, 서버 전용)
@@ -121,7 +122,7 @@ roofquote/
 │   ├── sent-pdf.ts / sent-pdf-path.ts               # 발송 PDF 보관 — 비공개 버킷 입출력(서버 전용) / 경로 규칙·검증(순수)
 │   ├── sent-pdf-client.ts                           # 공유 후 발송 기록 (시각 먼저 → 보관, 시간 제한, 결과별 안내)
 │   ├── storage.ts · content-disposition.ts          # 사진 경로 해석·정리 / PDF 응답 파일명(RFC 5987)
-│   ├── __tests__/                                   # vitest — 계산 엔진 + 프리셋 + 초안 등 (npm test)
+│   ├── __tests__/                                   # vitest — 계산 엔진 + 단가표 + 초안 등 (npm test)
 │   └── utils.ts                                     # cn() 유틸
 ├── prisma/
 │   ├── schema.prisma                                # 데이터 모델
@@ -153,14 +154,15 @@ PricingSettings  (사용자당 1행, userId @unique — "살아있는 단가표"
   · 노무·경비: 일당, 식대·간식, 숙박, 팀경비, 제경비(산재·고용 ≈ 노무비 5%)
   · 장비·운송: 스카이차/사다리차/비계(㎡·일)/운송비/폐기물(트럭당), 배수구 처리(식)
   · 정책: 기본 마진율(매출 대비), VAT 기본, 로스율(수동/지붕형태별 자동), 마진 분배 비율(50/25/25)
-  · JSON override 5종: catalogDefaults(그룹 심플 기본값)·catalogPrices(카탈로그 아이템 단가)·
+  · JSON override 5종: catalogDefaults(그룹 심플 기본값)·catalogPrices(기성품 단가)·
     thicknessMultipliers(두께 배수)·roofShapeLossRates(형태별 로스율)·materialWidths(유효폭)
   · 계수: constructionToBuildingRatio(1.4)·workDaysAreaDivisor(90㎡/일)·하지 개/㎡·소모품 계수
-  · activePresetId (활성 프리셋 추적)
+  · activePresetId (쓰는 단가표 — null 이면 앱 기본값 또는 이름 없는 단가)
 
 PricingPreset  (userId 스코프 — 이름 붙인 단가표 스냅샷, "표준"/"겨울 비수기" 등)
   snapshotJson = 단가·계수 필드만 (회사정보/견적번호/이력 제외 — lib/presets.ts PRESET_EXCLUDE).
-  전환(activate) = 값을 PricingSettings 에 복사. 견적 스냅샷 로직과 무관.
+  쓰기 = 값을 PricingSettings 에 복사. 견적 스냅샷 로직과 무관.
+  prevSnapshotJson = 마지막 저장 전 값 ([단가 저장 전으로] 1단계).
 
 Site  (userId 스코프)
   고객명/연락처/주소, photos Json [{url, memo?}], generalMemo. Estimate 는 Site 를 통해 소유권 상속.
@@ -341,14 +343,16 @@ PDF (v4 디자인) 에 나가는 항목:
 
 ### 설정 화면 (단가표)
 
-- **프리셋 바** (상단): 현재 단가표 이름 + 불러오기 (공장 기본값 — 삭제 불가 — 와 내 프리셋들).
-  하단 저장 버튼은 `저장 · '표준' 갱신` 처럼 덮어쓸 대상을 표시. [다른 이름으로] = 새 프리셋.
-- **단가표 카드들**: 강판 자재별 (유효폭 + m당 → ㎡ 환산), **두께 배수**, 부자재 규격 환산,
+- **처음 시작**: 홈의 "내 단가표 만들기" → `/settings/start` — 견적을 크게 움직이는 숫자만 예시 견적을 보며 맞춤. 건너뛰어도 앱 기본값으로 견적 가능.
+  설정에서 단가 하나만 고쳐 저장해도 '내 단가표'가 저절로 생김.
+- **단가표 목록** (맨 위): 쓰는 단가표, 나머지 단가표마다 "지금과 N개 다름 · 보기"와 [쓰기], 고칠 수 없는 '앱 기본값', 이름 바꾸기·복사·지우기.
+- **저장 막대** (아래): 고친 칸 수와 저장될 단가표를 표시. "보기"에서 옛 값 → 새 값, 칸마다 되돌리기, 새 단가표로 저장. 단가를 저장한 뒤엔 [단가 저장 전으로].
+- **단가 카드들**: 강판 자재별 (유효폭 + m당 → ㎡ 환산), **두께 배수**, 부자재 규격 환산,
   **하지 (개당단가 × 개/㎡ → 평당 N개·M원 표시)**, **추가 자재 기본값 (절곡 ㎡당·부자재 %·물받이 m당·기성품 ㎡당)**,
-  **카탈로그 단가표 (~40개 천보가 override, 접힘)**, 절곡 (부재별 넓이 → 3m당 환산),
+  **기성품 단가 (천보 단가표 위에 내 단가, 접힘)**, 절곡 (부재별 넓이 → 3m당 환산),
   소모품 (봉지 → 개당 환산 + 소비 계수), 단열재, 스틸방수, 노무·경비, 장비·운송,
   **지붕 형태별 자동 로스율**, 마진 분배 비율, 시공÷건물 비·작업일수 기준 같은 계수 행.
-- JSON override 는 전부 "빈 칸 = 공장 기본(placeholder 표시)" 패턴.
+- JSON override 는 전부 "빈 칸 = 앱 기본값(placeholder 표시)" 패턴.
 - 모든 단가·계수가 여기서 조정 가능 — **한 번 세팅하면 이후 모든 견적이 그 값으로** (제품 북극성).
 
 ---
@@ -374,7 +378,7 @@ npm run dev              # 개발 서버
 npm run build            # 프로덕션 빌드 (DB 안 건드림 — 로컬에서 안전)
 npm run start            # 빌드된 앱 실행
 npm run lint             # ESLint
-npm test                 # vitest — 계산 엔진 + 프리셋 스냅샷 (계산 로직 수정 시 필수)
+npm test                 # vitest — 계산 엔진 + 단가표 등 (계산 로직 수정 시 필수)
 
 # ⚠️ 로컬 .env = 운영 DB. migrate dev / db push 금지 — 마이그레이션은 AGENTS.md 의 오프라인 diff 절차로 만들고,
 #    운영 적용은 Vercel production 배포의 npm run build(scripts/build.mjs)가 한다.

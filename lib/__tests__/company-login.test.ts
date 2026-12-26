@@ -80,7 +80,7 @@ it("가운데 숫자를 고치면 그 자리만 바뀐다 (커서가 끝으로 �
 const { exchange, update } = vi.hoisted(() => ({ exchange: vi.fn(), update: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-server", () => ({ supabaseServer: async () => ({ auth: { exchangeCodeForSession: exchange } }) }));
-vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [], pricingSettings: { update, findUniqueOrThrow: async () => ({}) } }) } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [], pricingSettings: { update, findUniqueOrThrow: async () => ({ updatedAt: new Date(0) }) }, pricingPreset: { findMany: async () => [] } }) } }));
 vi.mock("@/lib/auth", () => ({ requireUserAndSettings: async () => ({ user: { id: "user-1" }, settings: {} }) }));
 beforeEach(() => { vi.clearAllMocks(); exchange.mockResolvedValue({ error: null }); update.mockImplementation(async ({ data }) => data); });
 

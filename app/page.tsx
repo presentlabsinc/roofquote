@@ -6,6 +6,7 @@ import { LargeTitle } from "@/components/AppHeader";
 import { InternalScreen } from "@/components/ClientView";
 import { readClientView } from "@/lib/client-view-server";
 import { isCompanyNameFilled } from "@/lib/company";
+import { isAppDefault } from "@/lib/setting-boxes";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,10 @@ export default async function HomePage() {
     }),
   ]);
   const companyReady = isCompanyNameFilled(settings.companyName);
+  // 아직 앱 기본값으로 계산하는 새 계정 — 단가표를 만들어 두고 일부러 앱 기본값을 쓰는 계정에는 권하지 않는다.
+  const newToPrices = settings.activePresetId === null && isAppDefault(settings)
+    && (await prisma.pricingPreset.count({ where: { userId: user.id } })) === 0;
+  const companyMissing = !companyReady || settings.companyName.includes("@"); // 이메일이 들어간 옛 계정
 
   const list = (
     <div className="max-w-lg mx-auto">
@@ -41,23 +46,11 @@ export default async function HomePage() {
       />
 
       <div className="px-4 pb-4">
-        {/* Onboarding banner — shown when companyName looks unfilled:
-            - empty / the old placeholder sentence (lib/company.ts)
-            - looks like an email (legacy seed) */}
-        {(!companyReady || settings.companyName.includes("@")) && (
-          <Link
-            href="/settings"
-            className="block mb-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl pressable"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center">⚙️</div>
-              <div className="flex-1">
-                <p className="font-semibold text-amber-900 text-sm">설정이 필요합니다</p>
-                <p className="text-xs text-amber-700 mt-0.5">먼저 회사 정보와 기본 단가를 입력해 주세요</p>
-              </div>
-              <ChevronRight size={18} className="text-amber-600" />
-            </div>
-          </Link>
+        {/* 처음 시작 — 내 단가표가 없으면 그것부터, 있는데 회사명만 비었으면 회사 정보. 어느 쪽이든 견적은 바로 만들 수 있다. */}
+        {newToPrices ? (
+          <SetupBanner href="/settings/start" icon="🧮" title="내 단가표 만들기" text="지금은 앱 기본값으로 계산합니다 — 중요한 숫자만 맞추면 내 견적이 됩니다" />
+        ) : companyMissing && (
+          <SetupBanner href="/settings" icon="🏢" title="회사 정보를 넣어 주세요" text="회사명과 연락처가 견적서에 찍힙니다" />
         )}
 
         {sites.length === 0 ? (
@@ -124,6 +117,21 @@ export default async function HomePage() {
   );
   // 고객 보기 중엔 목록 자체를 열지 않는다 — 다른 고객의 이름·주소·금액이 보이는 화면이라서.
   return <InternalScreen title="현장 목록" serverHidden={clientView}>{list}</InternalScreen>;
+}
+
+function SetupBanner({ href, icon, title, text }: { href: string; icon: string; title: string; text: string }) {
+  return (
+    <Link href={href} className="block mb-4 p-4 bg-amber-50 border border-amber-200 rounded-2xl pressable">
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center shrink-0">{icon}</div>
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-amber-900 text-sm">{title}</p>
+          <p className="text-xs text-amber-700 mt-0.5 leading-relaxed">{text}</p>
+        </div>
+        <ChevronRight size={18} className="text-amber-600 shrink-0" />
+      </div>
+    </Link>
+  );
 }
 
 function EmptyState() {

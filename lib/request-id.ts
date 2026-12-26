@@ -4,10 +4,18 @@
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** 화면: `useState(newRequestId)` — 폼이 열릴 때 한 번. http 로 연 개발 화면에는 없는 함수라 null 일 수 있다. */
-export function newRequestId(): string | null {
-  return globalThis.crypto?.randomUUID?.() ?? null;
+/** 화면: `useState(newRequestId)` — 폼이 열릴 때 한 번. */
+export function newRequestId(): string {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  // http 로 연 개발 화면에는 randomUUID 가 없다.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
+/** 설정·단가표 요청의 번호를 싣는 머리글 (화면 app/settings/requests → 서버 lib/settings-request). */
+export const SETTINGS_REQUEST_HEADER = "x-settings-request";
 
 /** 서버: 본문의 요청 번호. 없거나 형식이 다르면 null (= 서버가 id 를 정한다). */
 export function parseRequestId(v: unknown): string | null {

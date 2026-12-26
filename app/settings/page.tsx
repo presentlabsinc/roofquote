@@ -1,6 +1,7 @@
 import { requireUserAndSettings } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SettingsForm } from "./SettingsForm";
+import { stateOf } from "@/lib/price-list";
 import { AppHeader } from "@/components/AppHeader";
 import { InternalScreen } from "@/components/ClientView";
 import { readClientView } from "@/lib/client-view-server";
@@ -14,7 +15,6 @@ export default async function SettingsPage() {
     readClientView(),
     prisma.pricingPreset.findMany({
       where: { userId: user.id },
-      select: { id: true, name: true },
       orderBy: { createdAt: "asc" },
     }),
   ]);
@@ -32,17 +32,13 @@ export default async function SettingsPage() {
           <form action="/api/auth/logout" method="post">
             <button
               type="submit"
-              className="flex items-center gap-1 px-3 h-9 rounded-full bg-muted text-foreground text-xs font-semibold pressable"
+              className="flex items-center gap-1 px-3 h-9 rounded-full bg-muted text-foreground text-xs font-semibold whitespace-nowrap pressable"
             >
               <LogOut size={13} />로그아웃
             </button>
           </form>
         </div>
-        <SettingsForm
-          defaultValues={settings}
-          presets={presets}
-          activePresetId={(settings as unknown as { activePresetId?: string | null }).activePresetId ?? null}
-        />
+        <SettingsForm initial={stateOf(settings, presets)} now={new Date().getTime()} />
       </div>
     </InternalScreen>
   );

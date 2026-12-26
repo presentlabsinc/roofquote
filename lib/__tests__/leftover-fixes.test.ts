@@ -8,7 +8,6 @@ import { FACTORY_DEFAULTS } from "../defaults";
 import { defaultEstimatePayload } from "../estimate-defaults";
 import { computeEstimate, InputError, MONEY_TOO_LARGE_MESSAGE, parseEstimateBody, parseMarginRate, previewMaterialBase } from "../estimate-input";
 import { LOSS_RATE_RANGE, MARGIN_RATE_RANGE, TOO_MANY_PHOTOS } from "../messages";
-import { newPresetNameProblem } from "../preset-name";
 import { keepPrice, priceBasisBody } from "../price-basis";
 import { sanitizeSettingsData } from "../settings-input";
 import { siteText, siteTextProblem } from "../site-input";
@@ -75,7 +74,7 @@ vi.mock("@/lib/supabase-server", () => ({
   supabaseAdmin: () => ({ storage: { from: () => ({ remove: async (paths: string[]) => { removed.push(...paths); return { error: null }; } }) } }),
 }));
 
-const settings = { ...FACTORY_DEFAULTS, userId: "u1", companyName: "가상지붕", activePresetId: null, estimateNumberStart: 1, lastEstimateNumber: null } as unknown as PricingSettings;
+const settings = { ...FACTORY_DEFAULTS, userId: "u1", companyName: "가상지붕", activePresetId: null, estimateNumberStart: 1, lastEstimateNumber: null, updatedAt: new Date(0) } as unknown as PricingSettings;
 const url = (n: string) => `https://x.supabase.co/storage/v1/object/public/site-photos/u1/${n}.jpg`;
 const send = (path: string, method: string, body?: unknown) => new Request("http://localhost" + path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
 const ctx = <K extends string>(key: K, id: string) => ({ params: Promise.resolve({ [key]: id } as Record<K, string>) });
@@ -173,37 +172,6 @@ describe("사진 파일 — 다른 현장이 쓰면 남긴다", () => {
   });
 });
 
-describe("'다른 이름으로' — 못 쓰는 이름이면 지금 단가도 그대로", () => {
-  const save = async (body: Row) => (await import("../../app/api/settings/route")).POST(send("/api/settings", "POST", body));
-  it.each([
-    ["이미 있는 이름", "표준", /이미 있습니다/],
-    ["30자 초과", "가".repeat(31), /30자까지/],
-    ["빈 이름", "  ", /이름을 입력/],
-  ])("%s", async (_n, newPresetName, message) => {
-    db.presets = [{ id: "p1", name: "표준" }];
-    const res = await save({ dailyWage: 1, basePresetId: null, newPresetName });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(message);
-    expect(db.settings.dailyWage).toBe(FACTORY_DEFAULTS.dailyWage);
-  });
-
-  it("쓸 수 있는 이름이면 저장하고, 이름은 설정에 남지 않는다", async () => {
-    expect((await save({ dailyWage: 310_000, basePresetId: null, newPresetName: "겨울" })).status).toBe(200);
-    expect(db.settings.dailyWage).toBe(310_000);
-    expect(db.settings).not.toHaveProperty("newPresetName");
-    const res = await (await import("../../app/api/presets/route")).POST(send("/api/presets", "POST", { name: "겨울", basePresetId: null }));
-    expect([res.status, db.presets.length]).toEqual([201, 1]);
-    const dup = await (await import("../../app/api/presets/route")).POST(send("/api/presets", "POST", { name: " 겨울 ", basePresetId: "p1" }));
-    expect([dup.status, db.presets.length]).toEqual([400, 1]);
-  });
-
-  it("50개면 더 만들 수 없다", () => {
-    const many = Array.from({ length: 50 }, (_, i) => ({ name: `표${i}` }));
-    expect(newPresetNameProblem("새 표", many)).toContain("50개");
-    expect(newPresetNameProblem("새 표", many.slice(1))).toBeNull();
-  });
-});
-
 describe("견적 번호 — 한 번 내준 번호는 다시 쓰지 않는다", () => {
   const at = async (iso: string) => {
     vi.useFakeTimers({ now: new Date(iso), toFake: ["Date"] });
@@ -234,7 +202,7 @@ describe("견적 번호 — 한 번 내준 번호는 다시 쓰지 않는다", (
     expect(db.settings.lastEstimateNumber).toBe("2026-042");
   });
 
-  const save = async (body: Row) => (await import("../../app/api/settings/route")).POST(send("/api/settings", "POST", { basePresetId: null, ...body }));
+  const save = async (body: Row) => (await import("../../app/api/settings/route")).POST(send("/api/settings", "POST", { basePresetId: null, saveList: true, ...body }));
 
   it("잘못 만든 견적을 지우기 전에 시작값부터 낮춰도 된다 — 앞 번호를 이어 가고, 남아 있는 번호는 건너뛴다", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00Z"), toFake: ["Date"] });

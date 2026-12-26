@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
  * - scale: 표시 배율 (비율 0.047 을 "4.7" 로 보이려면 100)
  * - integer: 저장값을 정수로 반올림 (원 단위 금액 등)
  * - grouping: 포커스가 없을 때 천 단위 쉼표로 보여 준다 (30,000). 입력 중엔 친 글자 그대로
- * - emptyValue: 칸을 비웠을 때 올릴 값. 생략하면 빈 칸은 아무것도 올리지 않음(이전 값 유지).
+ * - emptyValue: 칸을 비웠을 때 올릴 값. 생략하면 이 칸에 들어올 때의 값으로 되돌린다 — 아무것도 올리지 않으면 지우는 동안
+ *   올라간 마지막 한 자리가 남는다 (300000 을 지우면 3원이 저장됐다 — 2026-12-26).
  */
 type Props = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
   value: number | null | undefined;
@@ -33,6 +34,7 @@ export function BufferedNumberInput({
 }: Props) {
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState("");
+  const [before, setBefore] = useState(value);
 
   const toDisplay = (v: number | null | undefined) => {
     if (v === null || v === undefined || !Number.isFinite(v)) return "";
@@ -50,6 +52,7 @@ export function BufferedNumberInput({
       value={focused ? text : grouping && shown !== "" ? Number(shown).toLocaleString("ko-KR") : shown}
       onFocus={(e) => {
         setText(toDisplay(value));
+        setBefore(value);
         setFocused(true);
         onFocus?.(e);
       }}
@@ -63,7 +66,7 @@ export function BufferedNumberInput({
         setText(raw);
         if (raw.trim() === "" || raw === "-" || raw === ".") {
           if (emptyValue === "unset") onValueChange(undefined);
-          else if (emptyValue !== undefined) onValueChange(emptyValue);
+          else onValueChange(emptyValue ?? before ?? undefined);
           return;
         }
         let n = parseFloat(raw) / scale;

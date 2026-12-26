@@ -6,12 +6,14 @@ interface Props {
   title: string;
   subtitle?: string;
   showBack?: boolean;
+  /** 뒤로 가기 전에 — false 를 돌려주면 그대로 있는다 (저장 안 한 입력이 있을 때 묻는 화면). */
+  beforeBack?: () => boolean;
   rightSlot?: React.ReactNode;
   /** When true the header is solid (used for plain pages); otherwise translucent with blur */
   solid?: boolean;
 }
 
-export function AppHeader({ title, subtitle, showBack = true, rightSlot, solid = false }: Props) {
+export function AppHeader({ title, subtitle, showBack = true, beforeBack, rightSlot, solid = false }: Props) {
   const router = useRouter();
   return (
     <header
@@ -20,7 +22,7 @@ export function AppHeader({ title, subtitle, showBack = true, rightSlot, solid =
       <div className="max-w-lg mx-auto h-14 px-2 flex items-center gap-1">
         {showBack ? (
           <button
-            onClick={() => router.back()}
+            onClick={() => { if (beforeBack?.() ?? true) router.back(); }}
             aria-label="뒤로"
             className="w-10 h-10 -ml-1 flex items-center justify-center rounded-full text-foreground active:bg-muted pressable"
           >

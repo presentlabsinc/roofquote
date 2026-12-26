@@ -74,7 +74,7 @@ export const SETTING_LABELS: Record<string, string> = {
   insulationPriceThermalReflect: "열반사단열재 단가",
   insulationUnitAreas: "단열재 장당 면적",
   catalogDefaults: "추가 자재 기본값",
-  catalogPrices: "카탈로그 단가표",
+  catalogPrices: "기성품 단가",
   thicknessMultipliers: "두께 배수",
   roofShapeLossRates: "지붕 형태별 로스율",
   constructionToBuildingRatio: "시공면적 ÷ 건물면적 비",
@@ -91,7 +91,8 @@ export const SETTING_LABELS: Record<string, string> = {
   marginProfitRatio: "마진 분배 (이윤)",
   estimateNumberStart: "견적 번호 시작값",
   lastEstimateNumber: "마지막 견적 번호",
-  activePresetId: "프리셋",
+  recentRequests: "처리한 요청",
+  activePresetId: "쓰는 단가표",
 };
 
 export function settingLabel(key: string): string {

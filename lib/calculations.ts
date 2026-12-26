@@ -27,7 +27,7 @@ export interface EstimateCalculation {
  * Thickness multipliers — base price is for 0.45t.
  * Used as a simple linear adjustment until we add a proper price matrix.
  */
-const THICKNESS_MULT: Record<Thickness, number> = {
+export const THICKNESS_MULT: Record<Thickness, number> = {
   "0.4": 0.92,
   "0.45": 1.00,
   "0.5": 1.08,

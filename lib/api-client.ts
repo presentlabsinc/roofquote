@@ -14,6 +14,15 @@ export class ApiError extends Error {
   }
 }
 
+const NETWORK_TOAST = "network-error";
+/**
+ * "연결하지 못했습니다"를 치운다 — 실패한 **그 일**을 다시 해서 됐을 때만. 아무 요청이나 성공했다고 치우면 사진 세 장 중 한 장이
+ * 실패한 걸 다음 장의 성공이 지운다.
+ */
+export function clearNetworkToast(): void {
+  toast.dismiss(NETWORK_TOAST);
+}
+
 /** 성공(2xx) 응답만 돌려준다. 실패는 ApiError — 서버가 준 한국어 이유, 없으면 `fallback`. */
 export async function apiFetch(url: string, init: RequestInit, fallback: string): Promise<Response> {
   let res: Response;
@@ -68,7 +77,7 @@ export function toastError(e: unknown, fallback: string, { keepInput = false, de
     });
     return;
   }
-  toast.error(koreanOr(e instanceof Error ? e.message : null, fallback), { description, ...(status === 0 ? { id: "network-error" } : {}) });
+  toast.error(koreanOr(e instanceof Error ? e.message : null, fallback), { description, ...(status === 0 ? { id: NETWORK_TOAST } : {}) });
 }
 
 function openLogin(keepInput: boolean) {

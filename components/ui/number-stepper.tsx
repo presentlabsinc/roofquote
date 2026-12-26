@@ -11,6 +11,8 @@ interface Props {
   step?: number;
   unit?: string;
   label?: string;
+  /** 이름표를 따로 그리는 화면에서 — 화면을 읽어 주는 기능이 칸 이름을 알 수 있게. */
+  inputLabel?: string;
   className?: string;
 }
 
@@ -20,7 +22,7 @@ interface Props {
  * tap the buttons (small adjustments) or type directly (large jumps).
  */
 function NumberStepperBase({
-  value, onChange, min = 0, max = 999, step = 1, unit, label, className,
+  value, onChange, min = 0, max = 999, step = 1, unit, label, inputLabel, className,
 }: Props) {
   const numeric = parseFloat(value);
   const current = Number.isFinite(numeric) ? numeric : 0;
@@ -60,6 +62,7 @@ function NumberStepperBase({
           <input
             type="number"
             inputMode="decimal"
+            aria-label={inputLabel ?? label}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             // pr-8 pl-2 — 가운데 정렬 텍스트가 우측 단위 라벨과 겹치지 않게 좌우 공간 확보.
