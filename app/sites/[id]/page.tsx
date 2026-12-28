@@ -1,3 +1,4 @@
+import { btn } from "@/lib/button-style";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
@@ -52,15 +53,15 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
           <h2 className="font-semibold text-foreground shrink-0">견적 ({site.estimates.length})</h2>
           {site.estimates.length > 0 && (
             <InternalOnly serverHidden={clientView}>
-              <div className="flex items-center">
+              <div className="flex items-center gap-2">
                 {/* 번개 견적 = 유형·면적·평당가만으로 견적 (lib/quick-estimate.ts) */}
                 <Link href={`/sites/${id}/estimates/quick`}
-                  className="flex items-center gap-1 min-h-11 px-2.5 text-sm font-semibold text-primary pressable">
-                  <Zap size={15} />번개 견적
+                  className={btn("sub", "px-3")}>
+                  <Zap size={17} />번개 견적
                 </Link>
                 <Link href={`/sites/${id}/estimates/new`}
-                  className="flex items-center gap-1 min-h-11 pl-2.5 pr-1 text-sm font-semibold text-primary pressable">
-                  <Plus size={16} />새 견적
+                  className={btn("sub", "px-3")}>
+                  <Plus size={18} />새 견적
                 </Link>
               </div>
             </InternalOnly>
@@ -74,13 +75,13 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
             </div>
             <p className="text-sm text-muted-foreground mb-4">아직 견적이 없습니다</p>
             <InternalOnly serverHidden={clientView}>
-              <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto">
+              <div className="grid gap-2">
                 <Link href={`/sites/${id}/estimates/quick`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 h-11 bg-primary/10 text-primary text-sm font-semibold rounded-2xl pressable">
+                  className={btn("sub", "px-2 w-full min-h-14")}>
                   <Zap size={16} />번개 견적
                 </Link>
                 <Link href={`/sites/${id}/estimates/new`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 h-11 bg-primary text-primary-foreground text-sm font-semibold rounded-2xl pressable">
+                  className={btn("main", "px-2 w-full")}>
                   <Plus size={17} />견적 만들기
                 </Link>
               </div>
@@ -90,23 +91,26 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
           <div className="space-y-2">
             {site.estimates.map((est) => (
               <Link key={est.id} href={`/sites/${id}/estimates/${est.id}`}
-                className="flex items-center justify-between bg-card rounded-2xl border border-border/60 p-4 pressable">
+                className="flex items-center justify-between gap-2 bg-card rounded-2xl border border-border/60 p-4 pressable">
                 <div className="min-w-0">
-                  <p className="font-bold text-foreground tabular-nums text-[15px]">
+                  <p className="font-bold text-foreground tabular-nums text-base">
                     {est.finalPrice.toLocaleString("ko-KR")}<span className="text-xs ml-0.5 font-medium">원</span>
                   </p>
                   {/* 어떤 안(案)인지 구분되게 — 번호·공사 유형·날짜 */}
-                  <p className="text-[11px] text-muted-foreground mt-1">
-                    {est.estimateNumber ? `No. ${est.estimateNumber} · ` : ""}{typeLabel(est.constructionType)} · {new Date(est.createdAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })}<InternalOnly serverHidden={clientView}> · 마진 {Math.round(est.marginRate * 100)}%</InternalOnly> · {est.areaM2}㎡
+                  <p className="text-2xs text-muted-foreground mt-1">
+                    {est.estimateNumber ? `No. ${est.estimateNumber} · ` : ""}{typeLabel(est.constructionType)}
+                    <span className="block tabular-nums">
+                      {new Date(est.createdAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })} · {est.areaM2}㎡<InternalOnly serverHidden={clientView}> · 마진 {Math.round(est.marginRate * 100)}%</InternalOnly>
+                    </span>
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   {est.pdfSentAt && (
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-medium px-2 py-0.5 bg-green-50 text-green-700 rounded-full">
-                      <Send size={10} />발송
+                    <span className="inline-flex items-center gap-0.5 text-2xs font-medium px-2 py-0.5 bg-green-50 text-green-700 rounded-full whitespace-nowrap">
+                      <Send size={12} />발송
                     </span>
                   )}
-                  <ChevronRight size={18} className="text-muted-foreground/60" />
+                  <ChevronRight size={18} className="text-muted-foreground" />
                 </div>
               </Link>
             ))}

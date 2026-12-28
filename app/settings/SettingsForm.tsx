@@ -1,4 +1,5 @@
 "use client";
+import { btn, pick } from "@/lib/button-style";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -565,7 +566,7 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
           <Fragment key={section}>
             {tierLabel && (
               <div className="flex items-center gap-2 pt-3 px-1">
-                <span className="text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-wide">{tierLabel}</span>
+                <span className="text-2xs font-semibold text-muted-foreground uppercase tracking-wide">{tierLabel}</span>
                 <span className="flex-1 h-px bg-border/60" />
               </div>
             )}
@@ -622,7 +623,7 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
                         placeholder={strPlaceholder}
                         onChange={(e) => setField(key, formatWhileTyping(e.target, format))}
                         onBlur={(e) => { const tidy = format(e.target.value); if (tidy !== displayVal) setField(key, tidy); }}
-                        className="h-11 w-full font-medium text-foreground border-border/60 rounded-xl"
+                        className="w-full font-medium text-foreground"
                       />
                       <SavedMark boxes={[key]} />
                     </div>
@@ -643,10 +644,11 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
                         scale={pct ? 100 : 1}
                         maxDecimals={pct ? 2 : 4}
                         integer={!pct && !(step && step < 1)}
+                        grouping={!pct && key !== "estimateNumberStart"}
                         min={key === "defaultMarginRate" ? -1 : 0}
                         max={key === "defaultMarginRate" ? 0.99 : undefined}
                         onValueChange={(n) => { if (n !== undefined) setField(key, n); }}
-                        className="h-11 text-right pr-8 font-semibold text-foreground tabular-nums border-border/60 rounded-xl"
+                        className="text-right pr-8 font-semibold text-foreground tabular-nums"
                       />
                       {unit && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium pointer-events-none">{unit}</span>}
                     </div>
@@ -713,7 +715,7 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
                 />
                 <span className="flex-1">
                   <span className="block font-medium text-foreground text-sm">자재 로스율을 기본 적용</span>
-                  <span className="block text-xs text-muted-foreground mt-0.5">새 견적 만들 때 로스율 토글이 켜진 상태로 시작</span>
+                  <span className="block text-xs text-muted-foreground mt-0.5">새 견적 만들 때 로스율을 켠 상태로 시작</span>
                   <SavedMark boxes={["useLossRateByDefault"]} />
                 </span>
               </label>
@@ -729,14 +731,11 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
                       key={opt.value}
                       type="button"
                       onClick={() => setField("lossRateMode", opt.value)}
-                      className={`pressable rounded-xl py-2.5 px-3 text-left border ${
-                        form.lossRateMode === opt.value
-                          ? "border-primary bg-primary/5 text-primary"
-                          : "border-border/60 bg-card text-foreground"
-                      }`}
+                      aria-pressed={form.lossRateMode === opt.value}
+                      className={pick(form.lossRateMode === opt.value, "flex-col gap-0.5 py-2.5")}
                     >
-                      <div className="text-sm font-semibold">{opt.label}</div>
-                      <div className="text-[10px] text-muted-foreground mt-0.5">{opt.desc}</div>
+                      <div>{opt.label}</div>
+                      <div className="text-2xs font-medium opacity-85">{opt.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -756,11 +755,8 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
                       key={opt.value}
                       type="button"
                       onClick={() => setField("substructureMode", opt.value)}
-                      className={`pressable rounded-xl py-2.5 text-sm font-semibold border ${
-                        form.substructureMode === opt.value
-                          ? "border-primary bg-primary/5 text-primary"
-                          : "border-border/60 bg-card text-foreground"
-                      }`}
+                      aria-pressed={form.substructureMode === opt.value}
+                      className={pick(form.substructureMode === opt.value)}
                     >
                       {opt.label}
                     </button>
@@ -807,8 +803,8 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
           <>
             <SheetButton disabled={busy} onClick={() => { void save(); }}>{saveLabel}</SheetButton>
             <div className="flex gap-2">
-              <SheetButton variant="outline" disabled={busy} className="flex-1 w-auto" onClick={() => { void askNewName(); }}>새 단가표로 저장</SheetButton>
-              <SheetButton variant="outline" disabled={busy} className="flex-1 w-auto text-destructive" onClick={discardAll}>모두 버리기</SheetButton>
+              <SheetButton kind="sub" disabled={busy} className="flex-1 w-auto px-2" onClick={() => { void askNewName(); }}>새 단가표로 저장</SheetButton>
+              <SheetButton kind="danger" disabled={busy} className="flex-1 w-auto px-2" onClick={discardAll}>모두 버리기</SheetButton>
             </div>
           </>
         ) : view?.kind === "compare" ? (
@@ -818,10 +814,10 @@ export function SettingsForm({ initial, now: openedAt }: Props) {
             <SheetButton disabled={busy} onClick={() => { closeSheet(); void switchTo(view.choice.id, true); }}>
               고친 {priceEdits}개를 &lsquo;{targetName}&rsquo;에 저장하고 &lsquo;{view.choice.name}&rsquo; 쓰기
             </SheetButton>
-            <SheetButton variant="outline" disabled={busy} onClick={() => { closeSheet(); void switchTo(view.choice.id, false); }}>
+            <SheetButton kind="sub" disabled={busy} onClick={() => { closeSheet(); void switchTo(view.choice.id, false); }}>
               고친 {priceEdits}개는 버리고 &lsquo;{view.choice.name}&rsquo; 쓰기
             </SheetButton>
-            <SheetButton variant="ghost" onClick={() => closeSheet()}>그대로 있기</SheetButton>
+            <SheetButton kind="sub" onClick={() => closeSheet()}>그대로 있기</SheetButton>
           </>
         ) : undefined}
       >
@@ -877,7 +873,7 @@ function SteelSheetPricingCard({
         <span className="text-lg">🪟</span>
         <h2 className="font-semibold text-foreground">강판 자재별 단가</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         유효폭 + m당 단가 입력 → ㎡당 환산가 자동 계산 (시공은 ㎡ 기준)
       </p>
       <div className="divide-y divide-border/40">
@@ -887,9 +883,9 @@ function SteelSheetPricingCard({
           const sqm = pricePerM > 0 ? convertMPriceToSqmPrice(pricePerM, type, widths) : 0;
           return (
             <div key={type} className="px-5 py-3">
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
                 <span className="text-sm font-medium text-foreground">{label}</span>
-                <span className="text-[11px] font-semibold text-primary tabular-nums">
+                <span className="text-2xs font-semibold text-primary tabular-nums">
                   {sqm > 0 ? `→ ㎡당 ${sqm.toLocaleString("ko-KR")}원` : type === "tambour" ? "템바징크 ㎡당 단가로 계산" : "0원으로 계산"}
                 </span>
               </div>
@@ -900,19 +896,19 @@ function SteelSheetPricingCard({
                     type="number" inputMode="numeric"
                     value={String(widthMm)}
                     onChange={(e) => onWidthChange(type, Math.max(0, parseInt(e.target.value) || 0))}
-                    className="h-11 text-right pr-9 tabular-nums rounded-xl"
+                    className="text-right pr-9 tabular-nums"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">mm</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">mm</span>
                 </div>
                 {/* m당 단가 */}
                 <div className="relative flex-1">
-                  <Input
-                    type="number" inputMode="numeric"
-                    value={String(pricePerM)}
-                    onChange={(e) => onPriceChange(key, parseInt(e.target.value) || 0)}
-                    className="h-11 text-right pr-9 font-semibold tabular-nums rounded-xl"
+                  <BufferedNumberInput
+                    value={pricePerM}
+                    integer grouping min={0} emptyValue={0}
+                    onValueChange={(n) => onPriceChange(key, n ?? 0)}
+                    className="text-right pl-2 pr-11 font-semibold tabular-nums"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/m</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원/m</span>
                 </div>
               </div>
               <SavedMark boxes={[`materialWidths.${type}`, key]} />
@@ -922,15 +918,15 @@ function SteelSheetPricingCard({
         {/* PE폼 부착 추가비용 — 강판 옵션이라 여기로 (㎡당, 강판 면적에 가산) */}
         <div className="px-5 py-3 flex items-center gap-3 bg-muted/20">
           <div className="flex-1 min-w-0">
-            <Label className="text-sm text-muted-foreground">PE폼 부착 추가 (㎡당)</Label>
+            <Label className="text-sm text-muted-foreground">PE폼 추가 (㎡당)</Label>
             <SavedMark boxes={["peFoamPricePerSqm"]} />
           </div>
           <div className="relative w-36 shrink-0">
-            <Input
-              type="number" inputMode="numeric"
-              value={String(Number(values.peFoamPricePerSqm ?? 0))}
-              onChange={(e) => onPriceChange("peFoamPricePerSqm", parseInt(e.target.value) || 0)}
-              className="h-11 text-right pr-8 font-semibold tabular-nums rounded-xl"
+            <BufferedNumberInput
+              value={Number(values.peFoamPricePerSqm ?? 0)}
+              integer grouping min={0} emptyValue={0}
+              onValueChange={(n) => onPriceChange("peFoamPricePerSqm", n ?? 0)}
+              className="text-right pr-8 font-semibold tabular-nums"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">원</span>
           </div>
@@ -960,7 +956,7 @@ function AccessoryPricingCard({
         <span className="text-lg">🧱</span>
         <h2 className="font-semibold text-foreground">부자재 단가</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         규격 자재(용마루 3m·물받이 5m)는 규격당 가격 입력 → m당 환산. 처마·엔드캡은 단순 단가.
       </p>
       <div className="divide-y divide-border/40">
@@ -972,9 +968,9 @@ function AccessoryPricingCard({
           const pricePerSpec = lenM > 0 ? Math.round(perM * lenM) : 0;
           return (
             <div key={lenKey} className="px-5 py-3">
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
                 <span className="text-sm font-medium text-foreground">{label}</span>
-                <span className="text-[11px] font-semibold text-primary tabular-nums">
+                <span className="text-2xs font-semibold text-primary tabular-nums">
                   {perM > 0 ? `→ m당 ${perM.toLocaleString("ko-KR")}원` : "0원으로 계산"}
                 </span>
               </div>
@@ -984,18 +980,18 @@ function AccessoryPricingCard({
                     value={lenMm}
                     integer min={0} emptyValue={0}
                     onValueChange={(mm) => onLenChange(lenKey, mm ?? 0)}
-                    className="h-11 text-right pr-9 tabular-nums rounded-xl"
+                    className="text-right pr-9 tabular-nums"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">mm</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">mm</span>
                 </div>
                 <div className="relative flex-1">
                   <BufferedNumberInput
                     value={pricePerSpec}
-                    integer min={0} emptyValue={0}
+                    integer grouping min={0} emptyValue={0}
                     onValueChange={(spec) => onPriceChange(priceKey, lenM > 0 ? Math.round((spec ?? 0) / lenM) : 0)}
-                    className="h-11 text-right pr-9 font-semibold tabular-nums rounded-xl"
+                    className="text-right pl-2 pr-11 font-semibold tabular-nums"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/개</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원/개</span>
                 </div>
               </div>
               <SavedMark boxes={[`accessoryLengths.${lenKey}`, priceKey]} />
@@ -1010,13 +1006,13 @@ function AccessoryPricingCard({
               <SavedMark boxes={[priceKey]} />
             </div>
             <div className="relative w-36 shrink-0">
-              <Input
-                type="number" inputMode="numeric"
-                value={String(Number(values[priceKey] ?? 0))}
-                onChange={(e) => onPriceChange(priceKey, parseInt(e.target.value) || 0)}
-                className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
+              <BufferedNumberInput
+                value={Number(values[priceKey] ?? 0)}
+                integer grouping min={0} emptyValue={0}
+                onValueChange={(n) => onPriceChange(priceKey, n ?? 0)}
+                className="text-right pl-2 pr-11 font-semibold tabular-nums"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">{unit}</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">{unit}</span>
             </div>
           </div>
         ))}
@@ -1039,15 +1035,15 @@ function GroupDefaultsCard({
     <div className="bg-card rounded-2xl border border-border/60 overflow-hidden">
       <div className="px-5 pt-4 pb-2 flex items-center gap-2">
         <span className="text-lg">📦</span>
-        <h2 className="font-semibold text-foreground">추가 자재 기본값 (심플 모드)</h2>
+        <h2 className="font-semibold text-foreground">추가 자재 기본값</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         견적의 추가 자재 4그룹이 자동 계산에 쓰는 기본값. 비워 두면 앱 기본값.
       </p>
       <div className="divide-y divide-border/40">
         {GROUP_DEFAULT_ROWS.map(({ group, label, unit, pct, base }) => {
           const saved = values[group]?.simpleValue;
-          const placeholder = pct ? String(Math.round(base * 1000) / 10) : String(base);
+          const placeholder = pct ? String(Math.round(base * 1000) / 10) : base.toLocaleString("ko-KR");
           return (
             <div key={group} className="px-5 py-3 flex items-center gap-3">
               <div className="flex-1 min-w-0">
@@ -1062,10 +1058,11 @@ function GroupDefaultsCard({
                   min={0}
                   emptyValue="unset"
                   placeholder={placeholder}
+                  grouping={!pct}
                   onValueChange={(v) => onChange(group, v)}
-                  className="h-11 text-right pr-11 font-semibold tabular-nums rounded-xl"
+                  className="text-right pr-13 font-semibold tabular-nums"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">{unit}</span>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">{unit}</span>
               </div>
             </div>
           );
@@ -1099,11 +1096,11 @@ function CatalogPricesCard({
         <h2 className="font-semibold text-foreground flex-1">
           기성품 단가{changedCount > 0 && <span className="ml-2 text-xs font-semibold text-primary">내 단가 {changedCount}개</span>}
         </h2>
-        <span className="text-xs text-muted-foreground">{open ? "접기" : "펼치기"}</span>
+        <span className="text-xs font-semibold text-primary-strong">{open ? "접기" : "펼치기"}</span>
       </button>
       {open && (
         <div className="px-5 pb-4">
-          <p className="text-[11px] text-muted-foreground mb-2">
+          <p className="text-2xs text-muted-foreground mb-2">
             빈 칸 = 앱 기본값(천보 단가표). 여기 단가는 기성품 자동 라인과 상세 모드 양쪽에 적용.
           </p>
           {CATALOG_CATEGORIES.map((cat) => {
@@ -1111,12 +1108,12 @@ function CatalogPricesCard({
             if (!items || items.length === 0) return null;
             return (
               <div key={cat.value} className="mb-3">
-                <div className="text-[10px] font-semibold text-muted-foreground mb-1">{cat.label}</div>
+                <div className="text-2xs font-semibold text-muted-foreground mb-1">{cat.label}</div>
                 <div className="divide-y divide-border/30">
                   {items.map((item) => (
                     <div key={item.key} className="py-1.5 flex items-center gap-2">
                       <span className="flex-1 min-w-0 text-xs text-foreground">{item.label}<SavedMark boxes={[`catalogPrices.${item.key}`]} /></span>
-                      <div className="relative w-28 shrink-0">
+                      <div className="relative w-32 shrink-0">
                         <Input
                           type="number" inputMode="numeric"
                           value={overrides[item.key] != null ? String(overrides[item.key]) : ""}
@@ -1125,9 +1122,9 @@ function CatalogPricesCard({
                             const raw = parseInt(e.target.value);
                             onChange(item.key, Number.isFinite(raw) && raw > 0 ? raw : undefined);
                           }}
-                          className="h-9 text-right pr-9 text-xs font-semibold tabular-nums rounded-lg"
+                          className="text-right pl-2 pr-11 font-semibold tabular-nums"
                         />
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-muted-foreground pointer-events-none">원/{item.unit}</span>
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원/{item.unit}</span>
                       </div>
                     </div>
                   ))}
@@ -1156,7 +1153,7 @@ function ThicknessMultCard({
         <span className="text-lg">📐</span>
         <h2 className="font-semibold text-foreground">강판 두께 배수</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         0.45t 단가 × 배수 = 해당 두께 단가. 0.45t = 기준(1.0) 고정.
       </p>
       <div className="divide-y divide-border/40">
@@ -1175,9 +1172,9 @@ function ThicknessMultCard({
                   const raw = parseFloat(e.target.value);
                   onChange(t, Number.isFinite(raw) && raw > 0 ? raw : undefined);
                 }}
-                className="h-11 text-right pr-8 font-semibold tabular-nums rounded-xl"
+                className="text-right pr-8 font-semibold tabular-nums"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">배</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">배</span>
             </div>
           </div>
         ))}
@@ -1201,7 +1198,7 @@ function RoofLossRatesCard({
         <span className="text-lg">📉</span>
         <h2 className="font-semibold text-foreground">지붕 형태별 자동 로스율</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         로스율 &quot;자동&quot; 모드에서 지붕 형태별로 적용되는 값. 빈 칸 = 앱 기본값.
       </p>
       <div className="divide-y divide-border/40">
@@ -1211,7 +1208,7 @@ function RoofLossRatesCard({
           return (
             <div key={s.value} className="px-5 py-3 flex items-center gap-3">
               <div className="flex-1 min-w-0">
-                <Label className="text-sm text-muted-foreground">{s.label} <span className="text-[10px]">({s.desc})</span></Label>
+                <Label className="text-sm text-muted-foreground">{s.label} <span className="text-2xs">({s.desc})</span></Label>
                 <SavedMark boxes={[`roofShapeLossRates.${s.value}`]} />
               </div>
               <div className="relative w-24 shrink-0">
@@ -1224,9 +1221,9 @@ function RoofLossRatesCard({
                   emptyValue="unset"
                   placeholder={String(base)}
                   onValueChange={(v) => onChange(s.value, v !== undefined && v > 0 ? v : undefined)}
-                  className="h-11 text-right pr-8 font-semibold tabular-nums rounded-xl"
+                  className="text-right pr-8 font-semibold tabular-nums"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">%</span>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">%</span>
               </div>
             </div>
           );
@@ -1254,7 +1251,7 @@ function SubstructurePricingCard({
         <span className="text-lg">🪵</span>
         <h2 className="font-semibold text-foreground">하지 작업 단가</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         개당 매입단가 × ㎡당 개수(격자 기준) → ㎡당 환산. 견적엔 개수로 떨어짐.
       </p>
       <div className="divide-y divide-border/40">
@@ -1266,21 +1263,21 @@ function SubstructurePricingCard({
           const perPyeong = Math.round(perSqm * 3.3058);
           return (
             <div key={priceKey} className="px-5 py-3">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-sm font-medium text-foreground">{label} <span className="text-[10px] text-muted-foreground font-normal">{spec}</span></span>
-                <span className="text-[11px] font-semibold text-primary tabular-nums">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
+                <span className="text-sm font-medium text-foreground">{label} <span className="text-2xs text-muted-foreground font-normal whitespace-nowrap">{spec}</span></span>
+                <span className="text-2xs font-semibold text-primary tabular-nums">
                   {perSqm > 0 ? `평당 ${piecesPerPyeong}개 · ${perPyeong.toLocaleString("ko-KR")}원` : "값 입력 필요"}
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
-                  <Input
-                    type="number" inputMode="numeric"
-                    value={String(pricePerPiece)}
-                    onChange={(e) => onChange(priceKey, parseInt(e.target.value) || 0)}
-                    className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
+                  <BufferedNumberInput
+                    value={pricePerPiece}
+                    integer grouping min={0} emptyValue={0}
+                    onValueChange={(n) => onChange(priceKey, n ?? 0)}
+                    className="text-right pl-2 pr-11 font-semibold tabular-nums"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/개</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원/개</span>
                 </div>
                 <span className="text-xs text-muted-foreground">×</span>
                 <div className="relative flex-1">
@@ -1288,9 +1285,9 @@ function SubstructurePricingCard({
                     type="number" inputMode="decimal" step={0.1}
                     value={String(piecesPerSqm)}
                     onChange={(e) => onChange(coeffKey, parseFloat(e.target.value) || 0)}
-                    className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
+                    className="text-right pl-2 pr-11 font-semibold tabular-nums"
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">개/㎡</span>
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">개/㎡</span>
                 </div>
               </div>
               <SavedMark boxes={[priceKey, coeffKey]} />
@@ -1319,7 +1316,7 @@ function BendingPricingCard({
         <span className="text-lg">📐</span>
         <h2 className="font-semibold text-foreground">절곡 단가</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         기준 단가(1mm·3m) × 부재 넓이 → 3m당 절곡 가격 자동 표시
       </p>
       <div className="divide-y divide-border/40">
@@ -1330,13 +1327,13 @@ function BendingPricingCard({
             <SavedMark boxes={["bendingPricePerMmPer3m"]} />
           </div>
           <div className="relative w-36 shrink-0">
-            <Input
-              type="number" inputMode="numeric"
-              value={String(unit)}
-              onChange={(e) => onChange("bendingPricePerMmPer3m", parseInt(e.target.value) || 0)}
-              className="h-11 text-right pr-8 font-semibold tabular-nums rounded-xl"
+            <BufferedNumberInput
+              value={unit}
+              integer grouping min={0} emptyValue={0}
+              onValueChange={(n) => onChange("bendingPricePerMmPer3m", n ?? 0)}
+              className="text-right pr-8 font-semibold tabular-nums"
             />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원</span>
+            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원</span>
           </div>
         </div>
         {BENDING_ROWS.map(({ key, label }) => {
@@ -1345,9 +1342,9 @@ function BendingPricingCard({
           return (
             <div key={key} className="px-5 py-3">
               {/* 강판 카드와 동일 레이아웃 — 라벨 + 환산단가(우상단), 입력 아래 풀폭 */}
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
                 <span className="text-sm font-medium text-foreground">{label}</span>
-                <span className="text-[11px] font-semibold text-primary tabular-nums">
+                <span className="text-2xs font-semibold text-primary tabular-nums">
                   {per3m > 0 ? `→ 3m당 ${per3m.toLocaleString("ko-KR")}원` : "넓이 입력 필요"}
                 </span>
               </div>
@@ -1356,9 +1353,9 @@ function BendingPricingCard({
                   type="number" inputMode="numeric"
                   value={String(widthMm)}
                   onChange={(e) => onChange(key, parseInt(e.target.value) || 0)}
-                  className="h-11 text-right pr-9 font-semibold tabular-nums rounded-xl"
+                  className="text-right pr-9 font-semibold tabular-nums"
                 />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">mm</span>
+                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">mm</span>
               </div>
               <SavedMark boxes={[key]} />
             </div>
@@ -1386,7 +1383,7 @@ function ConsumablesPricingCard({
         <span className="text-lg">🔩</span>
         <h2 className="font-semibold text-foreground">소모품 단가</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         스크류는 봉지당 개수 + 봉지 가격 → 1개당 환산. 실리콘은 낱개 단가.
       </p>
       <div className="divide-y divide-border/40">
@@ -1415,21 +1412,21 @@ function ConsumablesPricingCard({
         />
         {/* 실리콘 — 낱개 단가 + 1개 커버 길이 */}
         <div className="px-5 py-3">
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
             <span className="text-sm font-medium text-foreground">실리콘</span>
-            <span className="text-[11px] font-semibold text-primary tabular-nums">
+            <span className="text-2xs font-semibold text-primary tabular-nums">
               접합부 {Number(values.siliconeCoverageM ?? 6)}m당 1개
             </span>
           </div>
           <div className="flex items-center gap-2">
             <div className="relative flex-1">
-              <Input
-                type="number" inputMode="numeric"
-                value={String(Number(values.siliconePrice ?? 0))}
-                onChange={(e) => onChange("siliconePrice", parseInt(e.target.value) || 0)}
-                className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
+              <BufferedNumberInput
+                value={Number(values.siliconePrice ?? 0)}
+                integer grouping min={0} emptyValue={0}
+                onValueChange={(n) => onChange("siliconePrice", n ?? 0)}
+                className="text-right pl-2 pr-11 font-semibold tabular-nums"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/개</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원/개</span>
             </div>
             <span className="text-xs text-muted-foreground">/</span>
             <div className="relative flex-1">
@@ -1437,9 +1434,9 @@ function ConsumablesPricingCard({
                 type="number" inputMode="decimal" step={0.5}
                 value={String(Number(values.siliconeCoverageM ?? 6))}
                 onChange={(e) => onChange("siliconeCoverageM", parseFloat(e.target.value) || 0)}
-                className="h-11 text-right pr-12 tabular-nums rounded-xl"
+                className="text-right pl-2 pr-11 tabular-nums"
               />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">m/개</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">m/개</span>
             </div>
           </div>
           <SavedMark boxes={["siliconePrice", "siliconeCoverageM"]} />
@@ -1501,9 +1498,9 @@ function ScrewRow({
 
   return (
     <div className="px-5 py-3">
-      <div className="flex items-center justify-between mb-1.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
         <span className="text-sm font-medium text-foreground">{label}</span>
-        <span className="text-[11px] font-semibold text-primary tabular-nums">
+        <span className="text-2xs font-semibold text-primary tabular-nums">
           {perPiece > 0 ? `1개당 ${perPiece.toLocaleString("ko-KR")}원` : "0원으로 계산"}
           {consumptionNote && <span className="text-muted-foreground font-normal"> · {consumptionNote}</span>}
         </span>
@@ -1514,9 +1511,9 @@ function ScrewRow({
             type="number" inputMode="numeric"
             value={String(perBag)}
             onChange={(e) => commitCount(e.target.value)}
-            className="h-11 text-right pr-12 tabular-nums rounded-xl"
+            className="text-right pl-2 pr-11 tabular-nums"
           />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">개/봉</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">개/봉</span>
         </div>
         <div className="relative flex-1">
           <BufferedNumberInput
@@ -1526,9 +1523,9 @@ function ScrewRow({
             min={0}
             emptyValue={0}
             onValueChange={(n) => commitBagPrice(n ?? 0)}
-            className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
+            className="text-right pl-2 pr-11 font-semibold tabular-nums"
           />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">원/봉</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">원/봉</span>
         </div>
       </div>
       {/* 쓰는 양은 다음 줄 — 세 칸을 한 줄에 두면 폰 폭에서 봉지 가격 끝자리가 잘렸다 (30000 → 3000). */}
@@ -1539,9 +1536,9 @@ function ScrewRow({
             type="number" inputMode="decimal" step={0.1}
             value={String(coeff)}
             onChange={(e) => onCoeffChange(parseFloat(e.target.value) || 0)}
-            className="h-11 text-right pr-12 tabular-nums rounded-xl"
+            className="text-right pl-2 pr-11 tabular-nums"
           />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">{coeffUnit}</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">{coeffUnit}</span>
         </div>
       </div>
       <SavedMark boxes={boxes} />
@@ -1567,7 +1564,7 @@ function InsulationPricingCard({
         <span className="text-lg">🧊</span>
         <h2 className="font-semibold text-foreground">단열재 단가</h2>
       </div>
-      <p className="px-5 pb-2 text-[11px] text-muted-foreground">
+      <p className="px-5 pb-2 text-2xs text-muted-foreground">
         판/롤 면적(㎡) + 장/롤당 가격 입력 → ㎡당 단가 자동 환산. 면적 0이면 ㎡당 직접 입력.
       </p>
       <div className="divide-y divide-border/40">
@@ -1633,9 +1630,9 @@ function InsulationRow({
 
   return (
     <div className="px-5 py-3">
-      <div className="flex items-center justify-between mb-1.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1.5">
         <span className="text-sm font-medium text-foreground">{label}</span>
-        <span className="text-[11px] font-semibold text-primary tabular-nums">
+        <span className="text-2xs font-semibold text-primary tabular-nums">
           {perSqm > 0 ? `→ ㎡당 ${perSqm.toLocaleString("ko-KR")}원` : "0원으로 계산"}
         </span>
       </div>
@@ -1647,19 +1644,19 @@ function InsulationRow({
             min={0}
             emptyValue={0}
             onValueChange={(a) => commitArea(a ?? 0)}
-            className="h-11 text-right pr-10 tabular-nums rounded-xl"
+            className="text-right pl-2 pr-11 tabular-nums"
           />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">㎡/{unitLabel}</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">㎡/{unitLabel}</span>
         </div>
         {/* 장/롤당 가격 (면적 0이면 ㎡당 직접) */}
         <div className="relative flex-1">
-          <Input
-            type="number" inputMode="numeric"
-            value={priceBuf}
-            onChange={(e) => commitPrice(e.target.value)}
-            className="h-11 text-right pr-12 font-semibold tabular-nums rounded-xl"
+          <BufferedNumberInput
+            value={parseInt(priceBuf) || 0}
+            integer grouping min={0} emptyValue={0}
+            onValueChange={(n) => commitPrice(String(n ?? 0))}
+            className="text-right pl-2 pr-11 font-semibold tabular-nums"
           />
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">{area > 0 ? `원/${unitLabel}` : "원/㎡"}</span>
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground pointer-events-none">{area > 0 ? `원/${unitLabel}` : "원/㎡"}</span>
         </div>
       </div>
       <SavedMark boxes={boxes} />
@@ -1716,7 +1713,7 @@ function SealAndNoticeCard({
                 <button
                   type="button"
                   onClick={() => onSealChange("")}
-                  className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-black/80 text-white rounded-full flex items-center justify-center pressable"
+                  className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-black/80 text-white rounded-full flex items-center justify-center pressable after:absolute after:-inset-2.5"
                   aria-label="제거"
                 >
                   <X size={13} strokeWidth={3} />
@@ -1728,12 +1725,12 @@ function SealAndNoticeCard({
               </div>
             )}
             <div className="flex-1">
-              <label className="inline-flex items-center gap-1.5 px-3 h-10 rounded-xl bg-primary/10 text-primary text-xs font-semibold cursor-pointer pressable">
-                <Upload size={14} />
-                {uploading ? "업로드 중..." : sealImageUrl ? "다시 업로드" : "직인 이미지 업로드"}
+              <label className={btn("sub", "px-3 cursor-pointer")}>
+                <Upload size={17} />
+                {uploading ? "업로드 중..." : sealImageUrl ? "다시 올리기" : "직인 올리기"}
                 <input type="file" accept="image/*" className="hidden" onChange={handleUpload} disabled={uploading} />
               </label>
-              <p className="text-[10px] text-muted-foreground mt-1.5">PNG로 자동 변환. 배경이 투명하면 더 깔끔하게 보임</p>
+              <p className="text-2xs text-muted-foreground mt-1.5">PNG로 자동 변환. 배경이 투명하면 더 깔끔하게 보임</p>
             </div>
           </div>
         </div>
@@ -1746,9 +1743,9 @@ function SealAndNoticeCard({
             onChange={(e) => onNoticeChange(e.target.value)}
             rows={3}
             placeholder="견적서 하단 안내 문구. 줄바꿈으로 항목 구분."
-            className="text-sm rounded-xl resize-none"
+            className="resize-none"
           />
-          <p className="text-[10px] text-muted-foreground mt-1">PDF에 1, 2, ... 자동 번호 매겨짐</p>
+          <p className="text-2xs text-muted-foreground mt-1">PDF에 1, 2, ... 자동 번호 매겨짐</p>
           <SavedMark boxes={["noticeText"]} />
         </div>
       </div>
@@ -1793,11 +1790,11 @@ function MarginDistributionCard({
         <span className="text-lg">📊</span>
         <h2 className="font-semibold text-foreground">마진 분배 비율</h2>
       </div>
-      <p className="text-[11px] text-muted-foreground px-5 -mt-1 leading-relaxed">
+      <p className="text-2xs text-muted-foreground px-5 -mt-1 leading-relaxed">
         견적서 PDF 에서 마진을 어떻게 흩뿌릴지. 자재·인건비는 해당 항목에
         비례 분배되고, &quot;이윤&quot; 은 별도 라인으로 표시됩니다. 합이 100% 가
         되도록 조정해 주세요.
-        <span className="block mt-1 text-muted-foreground/80">
+        <span className="block mt-1 text-muted-foreground">
           ※ 이윤은 상세 견적서에만 별도 표시되고, 간단 견적서에선 시공비에 포함됩니다.
         </span>
       </p>
@@ -1819,7 +1816,7 @@ function MarginDistributionCard({
                   inputMode="numeric"
                   value={String(val)}
                   onChange={(e) => onChange(key, (parseInt(e.target.value) || 0) / 100)}
-                  className="h-11 text-right pr-8 font-semibold text-foreground tabular-nums border-border/60 rounded-xl"
+                  className="text-right pr-8 font-semibold text-foreground tabular-nums"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium pointer-events-none">%</span>
               </div>
@@ -1827,7 +1824,7 @@ function MarginDistributionCard({
           );
         })}
       </div>
-      <div className={`px-5 py-3 flex items-center justify-between text-xs ${isOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+      <div className={`px-5 py-3 flex items-center justify-between gap-3 text-xs ${isOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
         <span>
           합계 <b className="tabular-nums">{sum}%</b>
           {!isOk && <span className="ml-1">— 100% 가 아니면 비율대로 자동 정규화됨</span>}
@@ -1835,7 +1832,7 @@ function MarginDistributionCard({
         <button
           type="button"
           onClick={reset}
-          className="text-[11px] font-semibold text-primary pressable px-2"
+          className={btn("sub", "px-3 shrink-0")}
         >
           기본값 (50/25/25)
         </button>

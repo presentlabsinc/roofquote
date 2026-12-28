@@ -68,7 +68,6 @@ export function CompanyInfoDialog({ open, onOpenChange, defaultName, defaultPhon
               id="company-name" autoFocus value={name} autoComplete="organization"
               onChange={(e) => setName(e.target.value)}
               placeholder="예: 한빛지붕"
-              className="h-12 rounded-xl text-base md:text-base"
             />
           </div>
           <div>
@@ -80,13 +79,13 @@ export function CompanyInfoDialog({ open, onOpenChange, defaultName, defaultPhon
               onChange={(e) => setPhone(formatWhileTyping(e.target, formatPhone))}
               onBlur={() => setPhone(formatPhone(phone))}
               placeholder="010-1234-5678"
-              className="h-12 rounded-xl text-base md:text-base tabular-nums"
+              className="tabular-nums"
             />
           </div>
-          <Button type="submit" disabled={saving} className="w-full h-12 rounded-xl text-base font-semibold pressable">
+          <Button type="submit" disabled={saving} className="w-full">
             {saving ? "저장 중..." : submitLabel}
           </Button>
-          <p className="text-[11px] text-muted-foreground text-center">주소·사업자번호·직인·계좌는 설정에서 넣을 수 있습니다</p>
+          <p className="text-2xs text-muted-foreground text-center">주소·사업자번호·직인·계좌는 설정에서 넣을 수 있습니다</p>
         </form>
       </DialogContent>
     </Dialog>

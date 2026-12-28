@@ -13,7 +13,7 @@ export function apiError(req: Request, message: string, status: number, { login 
   const link = login ? `<a href="/login?next=${encodeURIComponent(returnPath(req))}" target="_top">로그인</a>` : "";
   return new NextResponse(
     `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${APP_NAME}</title>
-<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;box-sizing:border-box;font-family:Pretendard,system-ui,sans-serif;font-size:16px;line-height:1.5;text-align:center;word-break:keep-all;color:#1e2530;background:#fff}p{margin:0}a{padding:12px 28px;border-radius:16px;background:#1e2530;color:#fff;font-weight:600;text-decoration:none}</style>
+<style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;box-sizing:border-box;font-family:Pretendard,system-ui,sans-serif;font-size:16px;line-height:1.5;text-align:center;word-break:keep-all;color:#1e2530;background:#fff}p{margin:0}a{padding:14px 28px;border-radius:12px;background:#026fd7;color:#fff;font-size:18px;font-weight:700;text-decoration:none}</style>
 </head><body><p>${message}</p>${link}</body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
   );

@@ -67,38 +67,38 @@ export default async function HomePage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-foreground text-[15px] leading-tight">
+                      <p className="font-semibold text-foreground text-base leading-tight">
                         {site.customerName}
                       </p>
-                      <div className="flex items-start gap-1 mt-1.5 text-[13px] text-muted-foreground">
-                        <MapPin size={13} className="mt-0.5 shrink-0" />
-                        <span className="truncate">{site.siteAddress}</span>
+                      <div className="flex items-start gap-1 mt-1.5 text-xs text-muted-foreground">
+                        <MapPin size={14} className="mt-[3px] shrink-0" />
+                        <span className="line-clamp-2">{site.siteAddress}</span>
                       </div>
                     </div>
                     {est ? (
                       <div className="text-right shrink-0">
-                        <p className="text-[15px] font-bold text-primary tabular-nums leading-tight">
-                          {(est.finalPrice / 10000).toFixed(0)}<span className="text-xs font-medium ml-0.5">만</span>
+                        <p className="text-base font-bold text-primary tabular-nums leading-tight">
+                          {Math.round(est.finalPrice / 10000).toLocaleString("ko-KR")}<span className="text-xs font-medium ml-0.5">만</span>
                         </p>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                        <p className="text-2xs text-muted-foreground mt-0.5">
                           마진 {Math.round(est.marginRate * 100)}%
                         </p>
                       </div>
                     ) : (
-                      <span className="text-[11px] font-medium text-muted-foreground px-2 py-1 bg-muted rounded-full shrink-0">
+                      <span className="text-2xs font-medium text-muted-foreground px-2 py-1 bg-muted rounded-full shrink-0">
                         견적 없음
                       </span>
                     )}
                   </div>
-                  <div className="mt-3 pt-3 border-t border-border/40 flex items-center justify-between text-[11px]">
+                  <div className="mt-3 pt-3 border-t border-border/40 flex items-center justify-between text-2xs">
                     <span className="text-muted-foreground">
                       {new Date(site.createdAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric" })}
                     </span>
                     {est && (
                       <div className="flex items-center gap-1.5">
                         {est.pdfSentAt && (
-                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-green-50 text-green-700 rounded-full font-medium">
-                            <Send size={10} />발송완료
+                          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-green-50 text-green-700 rounded-full font-medium whitespace-nowrap">
+                            <Send size={12} />발송완료
                           </span>
                         )}
                         <span className="text-muted-foreground">
@@ -142,7 +142,7 @@ function EmptyState() {
       </div>
       <p className="text-base font-semibold text-foreground">아직 등록된 현장이 없습니다</p>
       <p className="text-sm text-muted-foreground mt-1.5 mb-6">
-        아래 <span className="inline-block w-5 h-5 align-middle rounded-full bg-primary text-white text-xs font-bold leading-5">＋</span> 버튼을 눌러<br />새 현장을 추가해 보세요
+        아래 <b className="text-foreground">＋ 새 현장</b>을 눌러 추가해 보세요
       </p>
       <FileText size={0} aria-hidden />
     </div>

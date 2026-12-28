@@ -39,13 +39,32 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-soft: var(--primary-soft);
+  --color-danger-strong: var(--danger-strong);
+  --color-pick: var(--pick);
+  --color-pick-foreground: var(--pick-foreground);
+  /* 모서리 — 단추·적는 칸은 xl(12px), 카드는 2xl(16px) */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: var(--radius);
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.5rem;
+  /* 글자 크기 (2026-12-28 사용자 결정 '보통') — Tailwind 기본보다 크다.
+     sm = 본문 16, base = 강조 17, lg = 큰 단추·제목 18, xs = 보조 14, 2xs = 가장 작은 글자 13.
+     13px 보다 작은 글자나 text-[11px] 같은 직접 지정은 쓰지 말 것. */
+  --text-2xs: 0.8125rem;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.45;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.4;
 }
 
 :root {
@@ -65,14 +84,19 @@
   --accent-foreground: oklch(0.25 0.01 247);
   --destructive: oklch(0.62 0.22 25);
   --border: oklch(0.92 0.005 247);
-  --input: oklch(0.94 0.005 247);
+  --input: oklch(0.76 0.02 255); /* 적는 칸의 테두리 — 고르는 단추와 헷갈리지 않게 진하게 */
+  --primary-strong: oklch(0.49 0.17 255);
+  --primary-soft: oklch(0.945 0.025 250);
+  --danger-strong: oklch(0.53 0.2 27);
+  --pick: oklch(0.945 0.008 250);
+  --pick-foreground: oklch(0.34 0.02 255);
   --ring: oklch(0.55 0.18 255);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.875rem;
+  --radius: 0.75rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.18 0.01 247);
   --sidebar-primary: oklch(0.55 0.18 255);
@@ -98,6 +122,8 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "ss10", "tnum";
+    word-break: keep-all; /* 한글을 낱말 가운데서 자르지 않는다 */
+    overflow-wrap: break-word;
     overscroll-behavior-y: none;
   }
   /* iOS bouncy scroll, but only on scrollable containers */
@@ -151,11 +177,10 @@
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
-  /* Glass-blur header backdrop */
+  /* 아래 메뉴(64 + 여백 8 + 폰의 아래 여백) 바로 위에 단추를 둘 자리 */
+  .above-nav { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
   .glass {
-    background-color: oklch(0.99 0 0 / 0.78);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background-color: oklch(1 0 0); /* 비치지 않게 — 뒤 글자와 겹쳐 읽혔다 */
   }
   /* "Pressable" — scales down slightly when tapped */
   .pressable {
@@ -167,4 +192,17 @@
   /* Hide scrollbars but keep scrolling */
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+}
+
+/* 알림 — 글자와 단추를 앱과 같은 크기로 (sonner 기본은 글자 13, 단추 높이 24).
+   sonner 의 스타일은 layer 밖에 있어서 이것도 layer 밖에 둬야 이긴다. */
+[data-sonner-toaster][data-sonner-toaster] { font-family: var(--font-sans); }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] { font-size: 1rem; }
+/* 단추가 있으면 글 아래 줄로 — 한 줄에 두면 글이 서너 글자씩 꺾였다 */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-button]) { flex-wrap: wrap; }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-button]) [data-content] { flex: 1 1 calc(100% - 2.5rem); }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] { font-size: 0.875rem; }
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  height: 44px; padding: 0 14px; border-radius: var(--radius); font-size: 1rem; font-weight: 700;
+  background: var(--primary-soft); color: var(--primary-strong);
 }

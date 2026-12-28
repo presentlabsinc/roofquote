@@ -1,4 +1,5 @@
 "use client";
+import { btn, ICON_BUTTON } from "@/lib/button-style";
 import { useEffect, useState, useTransition } from "react";
 import { apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { uploadPhotosSequentially } from "@/lib/upload-photo";
@@ -111,8 +112,8 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
             현장 사진
             {photos.length > 0 && <span className="ml-1.5 text-xs text-muted-foreground font-normal">{photos.length}장</span>}
           </h2>
-          {!clientView && <label className="flex items-center gap-1 text-xs font-semibold text-primary pressable cursor-pointer">
-            <Camera size={14} />
+          {!clientView && <label className={btn("sub", "px-3 cursor-pointer")}>
+            <Camera size={17} />
             <span>{uploading > 0 ? `업로드 중... (${uploading})` : "추가"}</span>
             <input
               type="file"
@@ -168,14 +169,14 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
                       e.stopPropagation();
                       setConfirmDelete(p);
                     }}
-                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white grid place-items-center pressable shadow-sm"
+                    className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/65 text-white grid place-items-center pressable shadow-sm after:absolute after:-inset-2.5"
                     aria-label="사진 삭제"
                   >
                     <X size={13} strokeWidth={2.5} />
                   </button>
                 )}
                 {p.memo && !clientView && (
-                  <p className="text-[11px] text-muted-foreground mt-1.5 w-24 truncate">{p.memo}</p>
+                  <p className="text-2xs text-muted-foreground mt-1.5 w-24 truncate">{p.memo}</p>
                 )}
               </div>
             ))}
@@ -192,7 +193,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
           {/* Top bar */}
           <div className="flex items-center justify-between p-4 text-white text-sm">
             <span className="tabular-nums">{lightboxIdx + 1} / {photos.length}</span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               {!clientView && (
                 <button
                   type="button"
@@ -200,10 +201,10 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
                     e.stopPropagation();
                     setConfirmDelete(lightbox);
                   }}
-                  className="flex items-center gap-1 px-3 h-9 rounded-full bg-white/10 text-white text-xs font-semibold pressable"
+                  className={btn("danger", "bg-white")}
                   aria-label="이 사진 삭제"
                 >
-                  <Trash2 size={14} />삭제
+                  <Trash2 size={17} />삭제
                 </button>
               )}
               <button
@@ -212,7 +213,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
                   e.stopPropagation();
                   setLightboxIdx(null);
                 }}
-                className="w-9 h-9 rounded-full bg-white/10 grid place-items-center pressable"
+                className={`${ICON_BUTTON} bg-white/15 text-white`}
                 aria-label="닫기"
               >
                 <X size={18} />
@@ -237,7 +238,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
               type="button"
               onClick={() => setLightboxIdx((i) => (i === null || i === 0 ? i : i - 1))}
               disabled={lightboxIdx === 0}
-              className="w-10 h-10 rounded-full bg-white/10 grid place-items-center pressable disabled:opacity-30"
+              className={`${ICON_BUTTON} bg-white/15 text-white disabled:opacity-30`}
               aria-label="이전"
             >
               <ChevronLeft size={20} />
@@ -249,7 +250,7 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
               type="button"
               onClick={() => setLightboxIdx((i) => (i === null || i >= photos.length - 1 ? i : i + 1))}
               disabled={lightboxIdx >= photos.length - 1}
-              className="w-10 h-10 rounded-full bg-white/10 grid place-items-center pressable disabled:opacity-30"
+              className={`${ICON_BUTTON} bg-white/15 text-white disabled:opacity-30`}
               aria-label="다음"
             >
               <ChevronRight size={20} />
@@ -276,14 +277,14 @@ export function SitePhotos({ siteId, initialPhotos, serverClientView }: {
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
-                className="flex-1 h-11 rounded-xl border border-border text-sm font-semibold pressable"
+                className={btn("sub", "flex-1")}
               >
                 취소
               </button>
               <button
                 type="button"
                 onClick={() => handleDelete(confirmDelete)}
-                className="flex-1 h-11 rounded-xl bg-red-500 text-white text-sm font-semibold pressable"
+                className={btn("danger", "flex-1")}
               >
                 삭제
               </button>

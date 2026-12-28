@@ -4,6 +4,7 @@
  *
  * 말은 한 가지로: 단가를 **고치다**, 단가표를 **쓰다**, 되돌리는 단추는 어디로 돌아가는지 적는다 ("단가 저장 전으로").
  */
+import { btn, ICON_BUTTON } from "@/lib/button-style";
 import { createContext, useContext, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Copy, MoreHorizontal, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -42,7 +43,7 @@ export function SavedMark({ boxes }: { boxes: string[] }) {
   const saved = useContext(SavedTexts);
   const texts = boxes.flatMap((id) => saved.get(id) ?? []);
   if (texts.length === 0) return null;
-  return <span className="block text-[11px] font-medium text-amber-700 tabular-nums break-words">저장된 값 {texts.join(" · ")}</span>;
+  return <span className="block text-2xs font-medium text-amber-700 tabular-nums break-words">저장된 값 {texts.join(" · ")}</span>;
 }
 
 // ─── 단가표 목록 ─────────────────────────────────────────────────────────
@@ -64,12 +65,12 @@ export function PriceListCard({ using, usingSub, others, isAppDefault, unnamed, 
     <section className="bg-card rounded-2xl border border-border/60 mb-3 overflow-hidden" aria-label="단가표">
       <div className="px-4 pt-4 pb-3 flex items-center gap-2 bg-primary/5">
         <div className="flex-1 min-w-0">
-          <p className="text-[11px] font-semibold text-primary">지금 쓰는 단가표</p>
+          <p className="text-2xs font-semibold text-primary">지금 쓰는 단가표</p>
           <p className="text-base font-bold text-foreground break-words">{using.name}</p>
           <p className="text-xs text-muted-foreground mt-0.5">{usingSub}</p>
         </div>
         {unnamed && (
-          <button type="button" onClick={onNew} disabled={busy} className="h-11 px-4 rounded-full bg-primary text-primary-foreground text-sm font-semibold pressable shrink-0 disabled:opacity-50">
+          <button type="button" onClick={onNew} disabled={busy} className={btn("sub", "shrink-0")}>
             이름 붙이기
           </button>
         )}
@@ -77,10 +78,10 @@ export function PriceListCard({ using, usingSub, others, isAppDefault, unnamed, 
       </div>
 
       {isAppDefault && others.length === 0 && (
-        <Link href="/settings/start" className="mx-4 my-3 p-3.5 rounded-2xl bg-primary text-primary-foreground flex items-center gap-3 pressable">
+        <Link href="/settings/start" className={btn("main", "flex mx-4 my-3 py-3 gap-3 text-left")}>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-bold">내 단가표 만들기</span>
-            <span className="block text-xs opacity-90 mt-0.5">견적을 크게 움직이는 숫자만 맞추면 됩니다</span>
+            <span className="block">내 단가표 만들기</span>
+            <span className="block text-xs font-medium opacity-90 mt-0.5">견적을 크게 움직이는 숫자만 맞추면 됩니다</span>
           </span>
           <ChevronRight size={20} />
         </Link>
@@ -101,7 +102,7 @@ export function PriceListCard({ using, usingSub, others, isAppDefault, unnamed, 
               <span className="block text-xs text-muted-foreground mt-0.5">
                 {c.changes.length === 0 ? "지금 단가와 같음" : <>지금과 {c.changes.length}개 다름 · <span className="text-primary font-semibold">보기</span></>}
               </span>
-              {c.savedAt && <span className="block text-[11px] text-muted-foreground">{savedAtText(c.savedAt, now)} 저장</span>}
+              {c.savedAt && <span className="block text-2xs text-muted-foreground">{savedAtText(c.savedAt, now)} 저장</span>}
             </button>
             {c.id !== null && <MoreButton name={c.name} onClick={() => onMenu(c.id!)} />}
             <button
@@ -109,19 +110,19 @@ export function PriceListCard({ using, usingSub, others, isAppDefault, unnamed, 
               onClick={() => onUse(c)}
               disabled={busy}
               aria-label={`${c.name} 쓰기`}
-              className="h-11 px-4 rounded-full bg-primary/10 text-primary text-sm font-semibold pressable shrink-0 disabled:opacity-50"
+              className={btn("sub", "shrink-0")}
             >
               쓰기
             </button>
           </div>
         ))}
         {!isAppDefault && !unnamed && (
-          <button type="button" onClick={onNew} disabled={busy} className="w-full min-h-[48px] px-4 flex items-center gap-1.5 text-sm font-semibold text-primary pressable disabled:opacity-50">
+          <div className="p-4"><button type="button" onClick={onNew} disabled={busy} className={btn("sub", "w-full")}>
             <Plus size={16} />지금 단가로 새 단가표 만들기
-          </button>
+          </button></div>
         )}
       </div>
-      <p className="px-4 py-3 text-[11px] text-muted-foreground leading-relaxed border-t border-border/40">
+      <p className="px-4 py-3 text-2xs text-muted-foreground leading-relaxed border-t border-border/40">
         단가표를 바꾸면 마진율·인원·로스율·부가세도 같이 바뀝니다. 회사 정보와 이미 만든 견적은 그대로입니다.
       </p>
     </section>
@@ -130,7 +131,7 @@ export function PriceListCard({ using, usingSub, others, isAppDefault, unnamed, 
 
 function MoreButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} aria-label={`${name} 메뉴`} className="w-11 h-11 grid place-items-center rounded-full text-muted-foreground pressable shrink-0">
+    <button type="button" onClick={onClick} aria-label={`${name} 메뉴`} className={ICON_BUTTON}>
       <MoreHorizontal size={20} />
     </button>
   );
@@ -150,7 +151,7 @@ export function BottomSheet({ open, onClose, title, description, children, foote
   return (
     <Sheet open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent side="bottom" showCloseButton={false} className="mx-auto max-w-lg max-h-[85dvh] rounded-t-3xl gap-0 safe-bottom">
-        <SheetClose aria-label="닫기" className="absolute top-2.5 right-2.5 w-11 h-11 grid place-items-center rounded-full text-muted-foreground pressable"><X size={20} /></SheetClose>
+        <SheetClose aria-label="닫기" className={`${ICON_BUTTON} absolute top-2.5 right-2.5`}><X size={20} /></SheetClose>
         <div className="px-5 pt-5 pb-3 pr-16">
           <SheetTitle className="text-base font-bold break-words">{title}</SheetTitle>
           {description && <SheetDescription className="text-xs mt-1 leading-relaxed">{description}</SheetDescription>}
@@ -162,9 +163,8 @@ export function BottomSheet({ open, onClose, title, description, children, foote
   );
 }
 
-const SHEET_BUTTON = "w-full min-h-12 h-auto py-3 rounded-2xl text-sm font-semibold whitespace-normal break-words pressable";
 export function SheetButton({ className = "", ...props }: React.ComponentProps<typeof Button>) {
-  return <Button {...props} className={`${SHEET_BUTTON} ${className}`} />;
+  return <Button {...props} className={`w-full py-2.5 break-words ${className}`} />;
 }
 
 const long = (c: BoxChange) => c.from.length + c.to.length > 60;
@@ -180,7 +180,7 @@ export function ChangeRows({ changes, onRestore, canRestore = () => true }: {
       {changes.map((c, i) => (
         <li key={c.box.id}>
           {changes[i - 1]?.box.group !== c.box.group && (
-            <p className={`text-[11px] font-semibold text-muted-foreground pb-0.5 ${i === 0 ? "" : "pt-3"}`}>{c.box.group}</p>
+            <p className={`text-2xs font-semibold text-muted-foreground pb-0.5 ${i === 0 ? "" : "pt-3"}`}>{c.box.group}</p>
           )}
           <div className="py-2 flex items-center gap-3">
             <div className="flex-1 min-w-0">
@@ -193,7 +193,7 @@ export function ChangeRows({ changes, onRestore, canRestore = () => true }: {
               </p>
             </div>
             {onRestore && canRestore(c) && (
-              <button type="button" onClick={() => onRestore(c)} aria-label={`${c.box.label} 저장된 값으로`} className="h-11 px-3 rounded-full bg-muted text-xs font-semibold text-foreground pressable shrink-0">
+              <button type="button" onClick={() => onRestore(c)} aria-label={`${c.box.label} 저장된 값으로`} className={btn("sub", "shrink-0 px-3")}>
                 저장된 값으로
               </button>
             )}
@@ -218,8 +218,8 @@ export function ListMenu({ inUse, busy, onRename, onCopy, onDelete }: {
     return (
       <div className="space-y-2 pb-2">
         <p className="text-sm text-foreground pb-1">지우면 되살릴 수 없습니다. 이미 만든 견적은 그대로입니다.</p>
-        <SheetButton variant="destructive" disabled={busy} onClick={onDelete}>지우기</SheetButton>
-        <SheetButton variant="outline" onClick={() => setAsking(false)}>그대로 두기</SheetButton>
+        <SheetButton kind="danger" disabled={busy} onClick={onDelete}>지우기</SheetButton>
+        <SheetButton kind="sub" onClick={() => setAsking(false)}>그대로 두기</SheetButton>
       </div>
     );
   }
@@ -229,7 +229,7 @@ export function ListMenu({ inUse, busy, onRename, onCopy, onDelete }: {
       <button type="button" className={item} onClick={onCopy}><Copy size={17} className="text-muted-foreground" />복사해서 새로 만들기</button>
       {inUse
         ? <p className={`${item} text-muted-foreground`}><Trash2 size={17} className="shrink-0" />지금 쓰는 단가표는 지울 수 없습니다 — 다른 단가표를 쓴 뒤 지워 주세요</p>
-        : <button type="button" className={`${item} text-destructive`} onClick={() => setAsking(true)}><Trash2 size={17} />지우기</button>}
+        : <button type="button" className={`${item} text-danger-strong`} onClick={() => setAsking(true)}><Trash2 size={17} />지우기</button>}
     </div>
   );
 }
@@ -260,9 +260,8 @@ export function NameDialog({ open, onClose, title, description, initial, submitL
           <Input
             autoFocus value={name} aria-label="단가표 이름" placeholder="예: 표준, 겨울 비수기"
             onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()}
-            className="h-12 rounded-xl text-base md:text-base"
           />
-          <Button type="submit" disabled={busy} className="w-full h-12 rounded-xl text-base font-semibold pressable">
+          <Button type="submit" disabled={busy} className="w-full">
             {busy ? (checking ? "확인 중..." : "저장 중...") : submitLabel}
           </Button>
         </form>
@@ -290,7 +289,7 @@ export function SaveBar({ count, unknown, target, savedText, busy, saveLabel, on
   onUndo?: () => void;
 }) {
   return (
-    <div className="fixed bottom-28 left-0 right-0 z-30 safe-x pointer-events-none">
+    <div className="fixed bottom-0 left-0 right-0 z-30 safe-x pointer-events-none bg-gradient-to-t from-background via-background to-transparent pt-5 above-nav">
       {/* 언제나 있어야 화면 낭독기가 바뀐 글을 읽는다 */}
       <p role="status" className="sr-only">{unknown ? "앞서 누른 것이 됐는지 모릅니다" : ""}</p>
       <div className="max-w-lg mx-auto px-4">
@@ -299,23 +298,23 @@ export function SaveBar({ count, unknown, target, savedText, busy, saveLabel, on
             {count > 0 ? (
               <button type="button" onClick={onShowChanges} className="flex-1 min-w-0 text-left px-2 py-1 pressable">
                 <span className="block text-sm font-bold text-foreground">{count}개 고침 · <span className="text-primary">보기</span></span>
-                <span className="block text-[11px] text-muted-foreground mt-0.5 break-words">{target}</span>
+                <span className="block text-2xs text-muted-foreground mt-0.5 break-words">{target}</span>
               </button>
             ) : (
               <div className="flex-1 min-w-0 px-2 py-1">
                 <span className="block text-sm font-bold text-foreground">앞서 누른 것이 됐는지 모릅니다</span>
-                <span className="block text-[11px] text-muted-foreground mt-0.5 break-words">연결되면 [다시 확인]을 눌러 주세요</span>
+                <span className="block text-2xs text-muted-foreground mt-0.5 break-words">연결되면 [다시 확인]을 눌러 주세요</span>
               </div>
             )}
-            <Button onClick={count > 0 ? onSave : onCheck} disabled={busy} className="h-14 min-w-[112px] text-base font-semibold rounded-xl pressable">
+            <Button onClick={count > 0 ? onSave : onCheck} disabled={busy} className="min-w-[104px] shrink-0">
               {count === 0 && !busy ? "다시 확인" : saveLabel}
             </Button>
           </div>
         ) : (
-          <div className="pointer-events-auto bg-card rounded-full border border-border shadow-sm pl-4 pr-1 min-h-11 flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground min-w-0 truncate">{savedText}</span>
+          <div className="pointer-events-auto bg-card rounded-2xl border border-border shadow-sm pl-4 pr-1 py-1 min-h-14 flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground min-w-0 break-words">{savedText}</span>
             {onUndo && (
-              <button type="button" onClick={onUndo} disabled={busy} className="h-11 px-3 text-xs font-semibold text-primary pressable shrink-0 disabled:opacity-50">
+              <button type="button" onClick={onUndo} disabled={busy} className={btn("sub", "shrink-0 px-3")}>
                 단가 저장 전으로
               </button>
             )}

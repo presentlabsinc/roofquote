@@ -6,6 +6,7 @@
  * 인원 11~13%, 마진율 9%, 인건비 6~7%, 강판 4~6%, 하지 방식 12~15%(목재→철재). 하루 시공 면적은 작업 일수가 바뀔 때 11%.
  * 나머지 칸은 어느 것이나 3% 아래다. 칸을 더하기 전에 같은 방법으로 재 볼 것.
  */
+import { pick } from "@/lib/button-style";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -204,10 +205,10 @@ function FirstPrices({ settings: loaded, lists, onAppDefault, hasSites }: Props)
             이제부터 이 단가로 견적을 만듭니다.<br />나머지 단가도 설정에서 고치면 여기에 쌓입니다.
           </p>
           <div className="mt-8 space-y-2.5">
-            <Button onClick={() => router.push(hasSites ? "/" : "/sites/new")} className="w-full h-14 text-base font-semibold rounded-2xl pressable">
+            <Button onClick={() => router.push(hasSites ? "/" : "/sites/new")} className="w-full">
               {hasSites ? "현장 목록으로" : "첫 현장 등록하기"}
             </Button>
-            <Button variant="outline" onClick={() => router.push("/settings")} className="w-full h-12 text-sm font-semibold rounded-2xl pressable">
+            <Button kind="sub" onClick={() => router.push("/settings")} className="w-full">
               나머지 단가 보기
             </Button>
           </div>
@@ -223,7 +224,7 @@ function FirstPrices({ settings: loaded, lists, onAppDefault, hasSites }: Props)
         <div className="max-w-lg mx-auto px-4 pt-10 text-center">
           <p className="text-base font-semibold text-foreground">이미 내 단가를 쓰고 있습니다</p>
           <p className="text-sm text-muted-foreground mt-1.5 mb-6">단가를 고치거나 단가표를 더 만드는 건 설정에서 합니다</p>
-          <Button onClick={() => router.push("/settings")} className="w-full h-12 text-sm font-semibold rounded-2xl pressable">설정으로</Button>
+          <Button onClick={() => router.push("/settings")} className="w-full">설정으로</Button>
         </div>
       </>
     );
@@ -305,7 +306,7 @@ function FirstPrices({ settings: loaded, lists, onAppDefault, hasSites }: Props)
               {([["wood", "목재"], ["steel", "철재"]] as const).map(([v, label]) => (
                 <button
                   key={v} type="button" aria-pressed={prices.substructureMode === v} onClick={() => set("substructureMode", v)}
-                  className={`pressable h-12 rounded-xl text-sm font-semibold border-2 ${prices.substructureMode === v ? "border-primary bg-primary/5 text-primary" : "border-border/60 bg-card text-foreground"}`}
+                  className={pick(prices.substructureMode === v)}
                 >
                   {label}
                 </button>
@@ -329,7 +330,7 @@ function FirstPrices({ settings: loaded, lists, onAppDefault, hasSites }: Props)
               <BufferedNumberInput
                 id="start-margin" aria-label="기본 마진율" value={prices.defaultMarginRate} scale={100} maxDecimals={2} min={-1} max={0.99}
                 onValueChange={(n) => { if (n !== undefined) set("defaultMarginRate", n); }}
-                className="h-12 text-right pr-9 text-base md:text-base font-semibold tabular-nums rounded-xl"
+                className="text-right pr-9 font-semibold tabular-nums"
               />
               <Unit>%</Unit>
             </div>
@@ -341,14 +342,14 @@ function FirstPrices({ settings: loaded, lists, onAppDefault, hasSites }: Props)
             <div className="py-3 space-y-3">
               <div>
                 <Label htmlFor="start-company" className="text-xs text-muted-foreground mb-1.5 block font-medium">회사명</Label>
-                <Input id="start-company" value={companyName} autoComplete="organization" placeholder="예: 한빛지붕" onChange={(e) => setCompanyName(e.target.value)} className="h-12 rounded-xl text-base md:text-base" />
+                <Input id="start-company" value={companyName} autoComplete="organization" placeholder="예: 한빛지붕" onChange={(e) => setCompanyName(e.target.value)} />
               </div>
               <div>
                 <Label htmlFor="start-phone" className="text-xs text-muted-foreground mb-1.5 block font-medium">대표 연락처</Label>
                 <Input
                   id="start-phone" type="tel" inputMode="tel" autoComplete="tel" value={companyPhone} placeholder="010-1234-5678"
                   onChange={(e) => setCompanyPhone(formatWhileTyping(e.target, formatPhone))} onBlur={() => setCompanyPhone(formatPhone(companyPhone))}
-                  className="h-12 rounded-xl text-base md:text-base tabular-nums"
+                  className="tabular-nums"
                 />
               </div>
             </div>
@@ -368,7 +369,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   return (
     <button
       type="button" onClick={onClick} aria-pressed={active}
-      className={`flex-1 h-11 rounded-xl text-xs font-semibold pressable ${active ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}
+      className={pick(active, "flex-1")}
     >
       {children}
     </button>
@@ -389,7 +390,7 @@ function Row({ label, hint, was, children }: { label: string; hint?: string; was
     <div className="py-3 flex items-center gap-3">
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-foreground">{label}</p>
-        {hint && <p className="text-[11px] text-muted-foreground mt-0.5">{hint}</p>}
+        {hint && <p className="text-2xs text-muted-foreground mt-0.5">{hint}</p>}
         <Was text={was} />
       </div>
       <div className="w-40 shrink-0">{children}</div>
@@ -398,7 +399,7 @@ function Row({ label, hint, was, children }: { label: string; hint?: string; was
 }
 
 function Was({ text }: { text?: string }) {
-  return text === undefined ? null : <p className="text-[11px] font-medium text-amber-700 tabular-nums">앱 기본값 {text}</p>;
+  return text === undefined ? null : <p className="text-2xs font-medium text-amber-700 tabular-nums">앱 기본값 {text}</p>;
 }
 
 function Money({ id, label, value, unit, min = 0, onChange }: { id: string; label: string; value: number; unit: string; min?: number; onChange: (n: number) => void }) {
@@ -407,7 +408,7 @@ function Money({ id, label, value, unit, min = 0, onChange }: { id: string; labe
       <BufferedNumberInput
         id={id} aria-label={label} value={value} integer grouping min={min}
         onValueChange={(n) => { if (n !== undefined) onChange(n); }}
-        className="h-12 text-right pr-9 text-base md:text-base font-semibold tabular-nums rounded-xl scroll-mt-40"
+        className="text-right pr-9 font-semibold tabular-nums scroll-mt-40"
       />
       <Unit>{unit}</Unit>
     </div>

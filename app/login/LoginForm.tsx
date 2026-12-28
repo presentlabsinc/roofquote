@@ -1,4 +1,5 @@
 "use client";
+import { btn } from "@/lib/button-style";
 import { useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -108,9 +109,9 @@ export function LoginForm() {
           <button
             type="button"
             onClick={openInExternalBrowser}
-            className="mt-3 w-full h-12 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 pressable"
+            className={btn("sub", "mt-3 w-full")}
           >
-            <ExternalLink size={16} /> 크롬·사파리로 열기
+            <ExternalLink size={18} />크롬·사파리로 열기
           </button>
           <p className="text-xs font-medium text-foreground mt-2.5 text-center leading-relaxed">
             안 열리면 화면의 메뉴(⋮ 또는 공유)에서 &lsquo;다른 브라우저로 열기&rsquo;를 눌러 주세요
@@ -130,7 +131,7 @@ export function LoginForm() {
         type="button"
         onClick={() => handleOAuth("kakao")}
         disabled={busy !== null}
-        className="w-full h-12 rounded-2xl bg-[#FEE500] text-[#3C1E1E] font-bold text-sm flex items-center justify-center gap-2 pressable disabled:opacity-50"
+        className={btn("main", "w-full bg-[#FEE500] text-[#3C1E1E]")}
       >
         {busy === "kakao" ? (
           <Loader2 size={18} className="animate-spin" />
@@ -144,7 +145,7 @@ export function LoginForm() {
         type="button"
         onClick={() => handleOAuth("google")}
         disabled={busy !== null}
-        className="w-full h-12 rounded-2xl bg-white text-foreground font-semibold text-sm flex items-center justify-center gap-2 pressable border border-border disabled:opacity-50"
+        className={btn("main", "w-full bg-white text-foreground")}
       >
         {busy === "google" ? (
           <Loader2 size={18} className="animate-spin" />
@@ -173,7 +174,7 @@ export function LoginForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="이메일"
-          className="w-full h-12 rounded-2xl px-4 text-base font-medium bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-white/50"
+          className="w-full h-14 rounded-xl px-4 text-base font-medium bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-white/50"
           disabled={busy !== null}
         />
         <input
@@ -182,13 +183,13 @@ export function LoginForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="비밀번호"
-          className="w-full h-12 rounded-2xl px-4 text-base font-medium bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-white/50"
+          className="w-full h-14 rounded-xl px-4 text-base font-medium bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-white/50"
           disabled={busy !== null}
         />
         <button
           type="submit"
           disabled={busy !== null}
-          className="w-full h-12 rounded-2xl bg-[#0b2447] text-white font-bold text-base flex items-center justify-center gap-2 pressable disabled:opacity-50"
+          className={btn("main", "w-full bg-[#0b2447] text-white") /* 바탕이 파랑이라 색만 남색 */}
         >
           {busy === "email" && <Loader2 size={18} className="animate-spin" />}
           로그인

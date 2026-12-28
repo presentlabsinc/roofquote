@@ -204,6 +204,14 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 - All money fields are `Int` (Korean Won — no decimals). Format with `formatKRW()` from `lib/calculations.ts` or `.toLocaleString("ko-KR")`.
 - Korean text is the user-facing default. Code comments may be English. Commit messages: either is fine but match what nearby commits use.
 - Mobile-first. Max width container is `max-w-lg`. All touch targets ≥ 44px. Use the `pressable` utility from `globals.css` for tactile feedback.
+- **단추 모양은 네 가지뿐** (2026-12-28 사용자 결정 — 이전엔 크기·모서리·색 조합이 66가지였다): [lib/button-style.ts](lib/button-style.ts)
+  `btn("main")` 가장 중요한 단추(진한 파랑·56px·되도록 화면마다 하나) · `btn("sub")` 그다음(연한 파랑·48px, 취소도 이것) · `pick(고름)` 고르는 단추(파랑/회색·48px) ·
+  `btn("danger")` 지우기(빨간 글자만·48px). `<Button kind="…">` 도 같은 모양이다. 그림만 있는 단추(닫기·연필·⋯)는 `ICON_BUTTON`(44px). `extra` 로는 폭·여백 같은
+  배치만 더하고 색·모서리·글자 크기를 새로 정하지 말 것. 체크 칸이 있는 줄·목록 카드·펼치는 줄·켜고 끄는 스위치는 단추가 아니라서 네 가지에 넣지 않았다.
+  네이비 로그인 단추와 파란 카드 위 VAT 단추는 바탕이 파랑이라 색만 다르다.
+- **글자 크기** (2026-12-28 사용자 결정 '보통'): `app/globals.css` 의 `--text-*` — 2xs 13 · xs 14 · sm 16 · base 17 · lg 18. Tailwind 기본보다 크다.
+  13px 보다 작은 글자와 `text-[11px]` 같은 직접 지정은 쓰지 말 것. 흐린 글씨(`text-muted-foreground/60`)도 쓰지 말 것. 새 화면은 360px 폭에서 꺾임·겹침을 확인한다.
+- 적는 칸의 높이·모서리·글자 크기는 `components/ui/input.tsx` 가 정한다 (48px, 진한 테두리). 단위 글자(원/m 등)가 있으면 그 폭만큼 `pr-*`.
 - All input fields have `font-size: 16px` minimum to prevent iOS Safari from auto-zooming on focus.
 - Korean numerals: prefer `tabular-nums` Tailwind class wherever money or counts are displayed so digits align.
 - **UI 도움말 문구 원칙 (2026-06-12 사용자 피드백): 도메인 지식을 설명하지 말 것.** 사용자는 지붕 전문가다 — "절곡 단가에 자재비 포함" 같은 업계 상식 설명은 노이즈(그건 개발자 자신을 위한 메모). 도움말은 **앱이 무엇을 하는지**(예: "길이 ÷ 3m 규격 → 개수로 자동 환산", "여기서 고르면 자동 라인 대신 적용")만 안내한다.
@@ -469,7 +477,7 @@ geometric auto-fill default the user can override**; small consumables
   횟수별(1회/2회/3회) 아이템 제거됨. buildLineItems 와 CatalogPicker 에 각각 특수 분기.
   (용마루/미시/페이샤 절곡은 여전히 '마감 방식'이 자동 계산 — 이 그룹은 그 외 추가 절곡용.)
 
-Each group has **two modes** — the user toggles per group (+ enabled 체크박스):
+Each group has **two modes** — 카드를 펼치면 맨 위의 [간단]/[상세] 단추로 고른다 (+ enabled 체크박스). 화면의 말은 '간단' (코드 이름은 simple·심플 그대로):
 
 **심플 모드 (default)** — one auto-calculated line per group:
 - `simpleType`: `percent` (자재비 %), `perSqm` (㎡당), `perM` (m당 — gutter length), `total` (총금액)
@@ -773,7 +781,7 @@ All four are mutually derived: editing one updates the other three. The hero car
 - BottomNav auto-hides on focused task flows (currently `/sites/new`, `/sites/[id]/estimates/new`, `/sites/[id]/estimates/quick`, and routes ending in `/preview`). Check `components/BottomNav.tsx` if adding new focused flows. 고객 보기 중엔 메뉴 대신 '고객 보기 중 · 내부 보기로' 막대.
 - Sticky bottom action bars come in two flavors:
   - **BottomNav hidden** (focused flows): use the `StickySubmit` pattern from `app/sites/new/NewSiteForm.tsx` (sits at `bottom-0` with a gradient backdrop).
-  - **BottomNav visible** (e.g. estimate detail, settings): position at `bottom-24` (or `bottom-28` for settings) so the button clears the nav pill. Bump the page's `pb-` accordingly (`pb-48` on estimate detail, `pb-32` elsewhere).
+  - **BottomNav visible** (estimate detail, settings): `fixed bottom-0 … bg-gradient-to-t from-background via-background to-transparent above-nav` — `above-nav` 가 메뉴 위 자리를 만들고 바탕이 단추와 메뉴 사이로 내용이 비치는 것을 막는다. Bump the page's `pb-` accordingly (`pb-48` on estimate detail, `pb-32` elsewhere).
 
 ### Don't
 - 고객 견적서 PDF 를 공개 버킷(`site-photos`)에 올리지 말 것 — 발송본은 비공개 `estimate-pdfs` 에만 (위 '발송 PDF 보관').

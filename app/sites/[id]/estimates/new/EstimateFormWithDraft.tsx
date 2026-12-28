@@ -169,15 +169,15 @@ function DraftBanner({ draftKey: key, baseUpdatedAt, isEditing, madeIds, offerRe
         <Button
           type="button"
           onClick={restore}
-          className="h-11 rounded-xl text-sm font-semibold pressable"
+          className="px-2"
         >
           이어서 작성
         </Button>
         <Button
           type="button"
-          variant="outline"
+          kind="sub"
           onClick={discard}
-          className="h-11 rounded-xl text-sm font-semibold pressable"
+          className="px-2"
         >
           버리기
         </Button>

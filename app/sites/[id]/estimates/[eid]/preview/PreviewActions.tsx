@@ -1,4 +1,5 @@
 "use client";
+import { btn, pick } from "@/lib/button-style";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -202,47 +203,41 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
   return (
     <>
       {/* Detail level toggle — switches PDF source */}
-      <div className="bg-card rounded-2xl border border-border/60 p-1 mb-3 grid grid-cols-2 gap-1">
+      <div className="mb-3 grid grid-cols-2 gap-2">
         <Link
           href={`${base}?detail=simple`}
           replace
-          className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center pressable ${
-            detailLevel === "simple"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground"
-          }`}
+          aria-current={detailLevel === "simple" ? "true" : undefined}
+          className={pick(detailLevel === "simple")}
         >
           간단 내역
         </Link>
         <Link
           href={`${base}?detail=detailed`}
           replace
-          className={`h-10 rounded-xl text-xs font-semibold flex items-center justify-center pressable ${
-            detailLevel === "detailed"
-              ? "bg-primary text-primary-foreground shadow-sm"
-              : "text-muted-foreground"
-          }`}
+          aria-current={detailLevel === "detailed" ? "true" : undefined}
+          className={pick(detailLevel === "detailed")}
         >
           상세 내역
         </Link>
       </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-30 safe-x bg-gradient-to-t from-background via-background/95 to-transparent pt-6 pb-4">
+      <div className="fixed bottom-0 left-0 right-0 z-30 safe-x bg-gradient-to-t from-background via-background to-transparent pt-6 pb-4">
         <div className="max-w-lg mx-auto px-4 safe-bottom">
           <button
             type="button"
             onClick={() => { void copySummary(); }}
-            className="w-full mb-2 h-9 rounded-xl text-xs font-medium text-muted-foreground flex items-center justify-center gap-1.5 pressable"
+            className={btn("sub", "w-full mb-2")}
           >
-            <Copy size={13} />
+            <Copy size={17} />
             카톡 요약문만 복사
           </button>
           <div className="flex gap-2.5">
             <Button
-              variant="outline"
+              kind="sub"
               onClick={handleDownload}
               disabled={loading !== null}
-              className="flex-1 h-14 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2 pressable bg-card"
+              className="flex-1 px-2"
             >
               <FileText size={18} />
               {loading === "save" ? "저장 중..." : "PDF 저장"}
@@ -250,7 +245,7 @@ export function PreviewActions({ estimateId, siteId, customerName, summaryText, 
             <Button
               onClick={handleShare}
               disabled={loading !== null}
-              className="flex-1 h-14 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2 shadow-lg shadow-primary/25 pressable"
+              className="flex-1 px-2"
             >
               <Share2 size={18} />
               {loading === "share" ? "준비 중..." : loading === "record" ? "기록 중..." : "카톡 보내기"}

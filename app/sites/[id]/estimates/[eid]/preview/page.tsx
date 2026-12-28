@@ -1,3 +1,4 @@
+import { btn } from "@/lib/button-style";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
@@ -59,7 +60,7 @@ export default async function PreviewPage({
   return (
     <>
       <AppHeader title="견적서 미리보기" subtitle={customer} />
-      <div className="max-w-lg mx-auto px-4 pt-4 pb-32">
+      <div className="max-w-lg mx-auto px-4 pt-4 pb-44">
         {isLoss && (
           <InternalOnly serverHidden={clientView}>
             <div className="mb-3 bg-red-50 border-2 border-red-300 rounded-2xl p-4">
@@ -100,12 +101,12 @@ export default async function PreviewPage({
           href={pdfUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="block text-center text-xs font-semibold text-primary bg-primary/5 rounded-xl py-3 mt-3 pressable"
+          className={btn("sub", "w-full mt-3")}
         >
-          📄 미리보기가 안 보이면 (안드로이드 등) — 새 탭에서 열기
+          미리보기가 안 보이면 새 탭에서 열기
         </a>
         <InternalOnly serverHidden={clientView}>
-          <p className="text-[11px] text-muted-foreground text-center mt-2">
+          <p className="text-2xs text-muted-foreground text-center mt-2">
             위 미리보기는 고객에게 발송될 견적서입니다. 원가·마진은 포함되지 않습니다.
           </p>
         </InternalOnly>

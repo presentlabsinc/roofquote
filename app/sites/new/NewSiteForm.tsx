@@ -1,4 +1,5 @@
 "use client";
+import { btn } from "@/lib/button-style";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -73,23 +74,23 @@ export function NewSiteForm() {
         {/* Customer */}
         <Section icon={<User size={18} />} title="고객 정보">
           <Field label="고객명" required>
-            <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="홍길동" className="h-12 text-base rounded-xl" />
+            <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="홍길동" />
           </Field>
           <Field label="연락처">
-            <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="010-0000-0000" inputMode="tel" type="tel" className="h-12 text-base rounded-xl tabular-nums" />
+            <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="010-0000-0000" inputMode="tel" type="tel" className="tabular-nums" />
           </Field>
         </Section>
 
         {/* Site */}
         <Section icon={<MapPin size={18} />} title="현장 주소">
           <Field label="주소" required>
-            <Input value={siteAddress} onChange={(e) => setSiteAddress(e.target.value)} placeholder="예: 경기도 수원시 영통구..." className="h-12 text-base rounded-xl" />
+            <Input value={siteAddress} onChange={(e) => setSiteAddress(e.target.value)} placeholder="예: 경기도 수원시 영통구..." />
           </Field>
         </Section>
 
         {/* Photos */}
         <Section icon={<Camera size={18} />} title={`현장 사진${photos.length > 0 ? ` (${photos.length})` : ""}`}>
-          <label className="flex items-center justify-center gap-2 h-16 border-2 border-dashed border-primary/30 bg-primary/5 rounded-2xl text-primary text-sm font-semibold cursor-pointer pressable">
+          <label className={btn("sub", "w-full cursor-pointer")}>
             <Camera size={20} />
             <span>{uploading > 0 ? `업로드 중... (${uploading})` : "사진 추가 / 촬영"}</span>
             <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoChange} disabled={uploading > 0} />
@@ -101,7 +102,7 @@ export function NewSiteForm() {
                   <div className="relative shrink-0">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={photo.url} alt="" className="w-16 h-16 object-cover rounded-xl" />
-                    <button onClick={() => removePhoto(idx)} className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-black/80 text-white rounded-full flex items-center justify-center pressable">
+                    <button type="button" aria-label="사진 빼기" onClick={() => removePhoto(idx)} className="absolute -top-1.5 -right-1.5 w-6 h-6 bg-black/80 text-white rounded-full flex items-center justify-center pressable after:absolute after:-inset-2.5">
                       <X size={13} strokeWidth={3} />
                     </button>
                   </div>
@@ -109,7 +110,7 @@ export function NewSiteForm() {
                     value={photo.memo ?? ""}
                     onChange={(e) => updateMemo(idx, e.target.value)}
                     placeholder="메모 (예: 우측 처마 누수)"
-                    className="flex-1 h-11 text-sm rounded-xl bg-card"
+                    className="flex-1 bg-card"
                   />
                 </div>
               ))}
@@ -124,7 +125,7 @@ export function NewSiteForm() {
             onChange={(e) => setGeneralMemo(e.target.value)}
             placeholder="현장 특이사항, 고객 요청 등을 자유롭게 적어 주세요"
             rows={4}
-            className="text-base rounded-xl resize-none"
+            className="resize-none"
           />
         </Section>
       </div>
@@ -169,7 +170,7 @@ export function StickySubmit({ onClick, disabled, label }: { onClick: () => void
         <Button
           onClick={onClick}
           disabled={disabled}
-          className="w-full h-14 text-base font-semibold rounded-2xl shadow-lg shadow-primary/25 pressable"
+          className="w-full shadow-lg shadow-primary/25"
         >
           {label}
         </Button>

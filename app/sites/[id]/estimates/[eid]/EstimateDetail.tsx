@@ -1,4 +1,5 @@
 "use client";
+import { btn, pick } from "@/lib/button-style";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -251,7 +252,7 @@ export function EstimateDetail({
           <button
             type="button"
             onClick={enterClientView}
-            className="min-h-11 px-4 rounded-2xl text-xs font-semibold bg-primary/10 text-primary pressable"
+            className={btn("sub")}
           >
             고객 보기
           </button>
@@ -260,36 +261,28 @@ export function EstimateDetail({
 
       {/* Hero: Final price */}
       <div className="bg-gradient-to-br from-primary to-blue-700 rounded-3xl p-5 text-white shadow-xl shadow-primary/20">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-white/70 text-xs font-medium uppercase tracking-wider">
-            최종 견적가{est.estimateNumber ? <span className="ml-1.5 normal-case tracking-normal text-white/50 tabular-nums">No. {est.estimateNumber}</span> : null}
-          </span>
-          {/* VAT 라벨은 스위치 밖, 세그먼트 토글은 포함/별도만. 고객 보기에선 숨김 —
-              고객이 눌러 보다 최종가가 바뀐 채 저장되지 않게 (포함/별도는 금액 아래 글자로). */}
-          {!clientView && <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-white/60 tracking-wide">VAT</span>
-            <div className="flex items-center gap-0.5 bg-white/15 rounded-full p-0.5">
-              <button
-                onClick={() => setVat(true)} disabled={busy}
-                className={`text-[11px] font-bold px-2.5 py-1 rounded-full pressable transition-colors ${
-                  est.vatIncluded ? "bg-white text-primary shadow-sm" : "text-white/70"
-                }`}
-              >
-                포함
-              </button>
-              <button
-                onClick={() => setVat(false)} disabled={busy}
-                className={`text-[11px] font-bold px-2.5 py-1 rounded-full pressable transition-colors ${
-                  !est.vatIncluded ? "bg-white text-primary shadow-sm" : "text-white/70"
-                }`}
-              >
-                별도
-              </button>
-            </div>
-          </div>}
+        <div className="flex items-baseline justify-between gap-2 mb-2 text-xs font-medium text-white/85">
+          <span>최종 견적가</span>
+          {est.estimateNumber && <span className="tabular-nums whitespace-nowrap">No. {est.estimateNumber}</span>}
         </div>
-        <p className="text-[34px] font-bold leading-none tabular-nums mb-1">{fmt(est.finalPrice)}<span className="text-lg font-medium ml-1.5 text-white/80">원</span></p>
-        <p className="text-[11px] font-medium text-white/70 mb-4">{vatLabel}</p>
+        <p className="text-[34px] font-bold leading-none tabular-nums">{fmt(est.finalPrice)}<span className="text-lg font-medium ml-1.5 text-white/85">원</span></p>
+        {/* 고르는 단추(pick)와 같은 모양 — 파란 바탕이라 색만 뒤집는다. 고객 보기에선 글자로만:
+            고객이 눌러 보다 최종가가 바뀐 채 저장되지 않게. */}
+        {clientView ? (
+          <p className="text-xs font-medium text-white/85 mt-2 mb-4">{vatLabel}</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 mt-4 mb-2">
+            {([[true, "VAT 포함"], [false, "VAT 별도"]] as const).map(([included, label]) => (
+              <button
+                key={label} type="button" disabled={busy} aria-pressed={est.vatIncluded === included}
+                onClick={() => setVat(included)}
+                className={pick(est.vatIncluded === included, est.vatIncluded === included ? "bg-white text-primary-strong" : "bg-white/15 text-white")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* 손해 견적 경고 — 내부 보기에서만 (고객 화면엔 노출 X). */}
         {!clientView && isLoss && (
@@ -304,25 +297,25 @@ export function EstimateDetail({
 
         {/* clientView: 2 chips (면적 + 평당가).
             internal: 4 chips in a 2×2 grid (원가, 마진, 면적, 평당가). */}
-        <div className="grid gap-2 text-[11px] grid-cols-2">
+        <div className="grid gap-2 text-2xs grid-cols-2">
           {!clientView && (
             <>
               <div className="bg-white/10 backdrop-blur rounded-2xl p-2.5">
-                <div className="text-white/60 mb-0.5">총 원가</div>
+                <div className="text-white/85 mb-0.5">총 원가</div>
                 <div className="font-bold tabular-nums text-sm">{fmt(est.totalCost)}</div>
               </div>
               <div className={`backdrop-blur rounded-2xl p-2.5 ${isLoss ? "bg-red-500/30 border border-red-300/40" : "bg-white/10"}`}>
-                <div className={isLoss ? "text-red-100 mb-0.5" : "text-white/60 mb-0.5"}>마진</div>
+                <div className={isLoss ? "text-red-100 mb-0.5" : "text-white/85 mb-0.5"}>마진</div>
                 <div className="font-bold tabular-nums text-sm">{marginRatePct}%</div>
               </div>
             </>
           )}
           <div className="bg-white/10 backdrop-blur rounded-2xl p-2.5">
-            <div className="text-white/60 mb-0.5">면적</div>
-            <div className="font-bold tabular-nums text-sm">{est.areaM2}㎡ <span className="text-white/60 font-normal">({Math.round(pyeong)}평)</span></div>
+            <div className="text-white/85 mb-0.5">면적</div>
+            <div className="font-bold tabular-nums text-sm">{est.areaM2}㎡ <span className="text-white/85 font-normal">({Math.round(pyeong)}평)</span></div>
           </div>
           <div className="bg-white/10 backdrop-blur rounded-2xl p-2.5">
-            <div className="text-white/60 mb-0.5">평당가</div>
+            <div className="text-white/85 mb-0.5">평당가</div>
             <div className="font-bold tabular-nums text-sm">{pyeong > 0 ? `${fmt(pricePerPyeong)}원` : "—"}</div>
           </div>
         </div>
@@ -336,11 +329,11 @@ export function EstimateDetail({
             <div className="flex items-center gap-2">
               <Pencil size={16} className="text-primary" />
               <h2 className="font-semibold text-foreground text-sm flex-1">마진 조정</h2>
-              <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+              <span className="text-2xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
                 {KEPT_LABEL[est.marginMode] ?? KEPT_LABEL.percent} 고정
               </span>
             </div>
-            <p className="text-[11px] text-muted-foreground mt-1 mb-3">
+            <p className="text-2xs text-muted-foreground mt-1 mb-3">
               {est.marginMode === "finalPrice" || est.marginMode === "pyeong"
                 ? "원가가 바뀌어도 가격은 그대로 두고 마진이 바뀝니다"
                 : "원가가 바뀌면 최종가도 같이 바뀝니다"}
@@ -379,8 +372,8 @@ export function EstimateDetail({
                 unit="원" danger={isLoss}
               />
               <EditableRow
-                label={`최종 견적가 직접 (${vatLabel})`}
-                display={est.marginMode === "finalPrice" ? fmtKrw(est.finalPrice) : "역산 계산"}
+                label={`최종 견적가 (${vatLabel})`}
+                display={est.marginMode === "finalPrice" ? fmtKrw(est.finalPrice) : "직접 입력"}
                 placeholder
                 editing={editingMargin === "final"}
                 onEdit={() => { setEditingMargin("final"); setMarginInput(String(est.finalPrice)); }}
@@ -399,7 +392,7 @@ export function EstimateDetail({
               <BreakdownRow label="공급가" value={fmtKrw(est.supplyPrice)} />
               <BreakdownRow label="부가세 (10%)" value={fmtKrw(est.vat)} />
               <div className="flex justify-between items-center pt-2 mt-1 border-t border-border/40">
-                <span className="text-sm font-semibold text-foreground">최종 견적가 <span className="text-[11px] font-medium text-muted-foreground ml-0.5">({vatLabel})</span></span>
+                <span className="text-sm font-semibold text-foreground">최종 견적가 <span className="text-2xs font-medium text-muted-foreground ml-0.5">({vatLabel})</span></span>
                 <span className="text-base font-bold text-primary tabular-nums">{fmtKrw(est.finalPrice)}</span>
               </div>
             </div>
@@ -421,106 +414,78 @@ export function EstimateDetail({
             {expanded && (
               <div className="divide-y divide-border/40">
                 {sortedLineItems.map((item) => (
-                  <div key={item.id} className="px-4 py-3">
+                  <div key={item.id} className="px-4 pt-3 pb-1">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${CATEGORY_COLORS[item.category] ?? "bg-gray-100 text-gray-700"}`}>
+                          <span className={`text-2xs font-semibold px-1.5 py-0.5 rounded ${CATEGORY_COLORS[item.category] ?? "bg-gray-100 text-gray-700"}`}>
                             {CATEGORY_LABELS[item.category] ?? item.category}
                           </span>
-                          {item.isUserEdited && <span className="text-[10px] font-semibold text-amber-600 px-1.5 py-0.5 bg-amber-50 rounded">수정됨</span>}
+                          {item.isUserEdited && <span className="text-2xs font-semibold text-amber-700 px-1.5 py-0.5 bg-amber-50 rounded">수정됨</span>}
                         </div>
-                        <p className="text-sm font-medium text-foreground">{item.name}</p>
-                        <p className="text-[11px] text-muted-foreground tabular-nums mt-0.5">
-                          {cleanQty(item.quantity)}{item.unit} × {fmt(item.unitPrice)}원
-                          {item.isUserEdited && (
-                            <span className="text-muted-foreground/60"> · 원래 {fmt(Math.round(item.quantity * item.unitPrice))}원</span>
+                        <p className="text-sm font-medium text-foreground">{item.name.replace(/\s*\(심플\)/, "")}</p>
+                      </div>
+                      {editingLineId !== item.id && (
+                        <button
+                          onClick={() => { setEditingLineId(item.id); setLineEditVal(String(item.total)); }}
+                          className="shrink-0 min-h-11 flex flex-col items-end gap-0.5 pressable px-1.5 py-1 -mr-1.5 rounded-lg"
+                        >
+                          <span className="flex items-center gap-1">
+                            <span className="text-sm font-semibold tabular-nums">{fmt(item.total)}<span className="text-2xs ml-0.5 text-muted-foreground">원</span></span>
+                            <Edit2 size={14} className="text-muted-foreground" />
+                          </span>
+                          {/* 고객가 — 마진을 라인별로 분배한 후의 표시 금액.
+                              원가와 같으면(분배 안 됨) 숨김. */}
+                          {customerPriceById.has(item.id) && customerPriceById.get(item.id) !== item.total && (
+                            <span className="text-2xs tabular-nums text-primary-strong font-medium">
+                              고객가 {fmt(customerPriceById.get(item.id)!)}원
+                            </span>
                           )}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        {editingLineId === item.id ? (
-                          <div className="flex items-center gap-1">
-                            <Input
-                              autoFocus type="text" inputMode="numeric" value={lineEditVal}
-                              onChange={(e) => setLineEditVal(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") saveLineItem(item.id);
-                                if (e.key === "Escape") setEditingLineId(null);
-                              }}
-                              className="w-28 h-9 text-sm text-right tabular-nums rounded-lg"
-                            />
-                            <Button size="sm" className="h-9 w-9 p-0 rounded-lg" disabled={busy} onClick={() => saveLineItem(item.id)} aria-label="저장">
-                              <Check size={15} />
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-9 w-9 p-0 rounded-lg" onClick={() => setEditingLineId(null)} aria-label="취소">
-                              <X size={15} />
-                            </Button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => { setEditingLineId(item.id); setLineEditVal(String(item.total)); }}
-                            className="flex flex-col items-end gap-0.5 pressable px-1.5 py-1 -mr-1.5 rounded-lg"
-                          >
-                            <div className="flex items-center gap-1">
-                              <span className="text-sm font-semibold tabular-nums">{fmt(item.total)}<span className="text-[10px] ml-0.5 text-muted-foreground">원</span></span>
-                              <Edit2 size={12} className="text-muted-foreground/60" />
-                            </div>
-                            {/* 고객가 — 마진을 라인별로 분배한 후의 표시 금액.
-                                원가와 같으면(분배 안 됨) 숨김. */}
-                            {customerPriceById.has(item.id) && customerPriceById.get(item.id) !== item.total && (
-                              <span className="text-[10px] tabular-nums text-primary/70 font-medium">
-                                (고객가 {fmt(customerPriceById.get(item.id)!)}원)
-                              </span>
-                            )}
-                          </button>
-                        )}
-                      </div>
+                        </button>
+                      )}
                     </div>
 
-                    {/* Action row — undo / delete */}
-                    {(item.isUserEdited || pendingDelete === item.id) && (
-                      <div className="flex items-center gap-1.5 mt-2">
-                        {item.isUserEdited && pendingDelete !== item.id && (
-                          <button
-                            onClick={() => undoLineItem(item.id)}
-                            className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground bg-muted/60 px-2 py-1 rounded-full pressable"
-                          >
-                            <Undo2 size={11} />원래대로
-                          </button>
-                        )}
-                        {pendingDelete === item.id ? (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] text-destructive font-medium">정말 삭제?</span>
-                            <button onClick={() => deleteLineItem(item.id)}
-                              className="text-[11px] font-semibold text-white bg-destructive px-2.5 py-1 rounded-full pressable">
-                              삭제
-                            </button>
-                            <button onClick={() => setPendingDelete(null)}
-                              className="text-[11px] font-medium text-muted-foreground px-2 py-1 rounded-full pressable">
-                              취소
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setPendingDelete(item.id)}
-                            className="flex items-center gap-1 text-[11px] font-medium text-destructive/80 bg-destructive/5 px-2 py-1 rounded-full pressable"
-                          >
-                            <Trash2 size={11} />삭제
-                          </button>
-                        )}
+                    {editingLineId === item.id && (
+                      <div className="flex items-center gap-2 mt-2">
+                        <Input
+                          autoFocus type="text" inputMode="numeric" value={lineEditVal}
+                          onChange={(e) => setLineEditVal(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") saveLineItem(item.id);
+                            if (e.key === "Escape") setEditingLineId(null);
+                          }}
+                          className="flex-1 text-right tabular-nums"
+                        />
+                        <Button square disabled={busy} onClick={() => saveLineItem(item.id)} aria-label="저장"><Check size={20} /></Button>
+                        <Button square kind="sub" onClick={() => setEditingLineId(null)} aria-label="취소"><X size={20} /></Button>
                       </div>
                     )}
 
-                    {/* Delete also available when not edited — hidden behind a long-press-like UX */}
-                    {!item.isUserEdited && pendingDelete !== item.id && (
-                      <button
-                        onClick={() => setPendingDelete(item.id)}
-                        className="text-[10px] text-muted-foreground/40 mt-2 pressable"
-                      >
-                        항목 삭제
-                      </button>
-                    )}
+                    {/* 수량 × 단가 · 되돌리기 · 삭제 */}
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <p className="text-2xs text-muted-foreground tabular-nums mr-auto py-1">
+                        {cleanQty(item.quantity)}{item.unit} × {fmt(item.unitPrice)}원
+                        {item.isUserEdited && <> · 원래 {fmt(Math.round(item.quantity * item.unitPrice))}원</>}
+                      </p>
+                      {pendingDelete === item.id ? (
+                        <div className="w-full flex items-center gap-2 pb-2">
+                          <span className="flex-1 text-xs font-medium text-foreground">이 항목을 지울까요?</span>
+                          <button type="button" onClick={() => setPendingDelete(null)} className={btn("sub")}>취소</button>
+                          <button type="button" onClick={() => deleteLineItem(item.id)} className={btn("danger")}>삭제</button>
+                        </div>
+                      ) : (
+                        <div className="ml-auto flex items-center">
+                          {item.isUserEdited && (
+                            <button type="button" onClick={() => undoLineItem(item.id)} className={btn("sub")}>
+                              <Undo2 size={16} />원래대로
+                            </button>
+                          )}
+                          <button type="button" onClick={() => setPendingDelete(item.id)} aria-label={`${item.name} 삭제`} className={btn("danger", "-mr-3 px-3")}>
+                            삭제
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -534,9 +499,9 @@ export function EstimateDetail({
             <button
               type="button"
               onClick={() => setAdding(true)}
-              className="w-full flex items-center justify-center gap-1.5 text-sm font-medium text-primary bg-card rounded-2xl border border-dashed border-primary/40 py-3 pressable"
+              className={btn("sub", "w-full")}
             >
-              <Plus size={15} /> 항목 직접 추가
+              <Plus size={18} />항목 직접 추가
             </button>
           )}
         </>
@@ -559,7 +524,7 @@ export function EstimateDetail({
       />
 
       {est.pdfSentAt && !clientView && (
-        <p className="text-center text-[11px] text-muted-foreground py-1">
+        <p className="text-center text-2xs text-muted-foreground py-1">
           마지막 발송: {SENT_AT_FMT.format(new Date(est.pdfSentAt))}
         </p>
       )}
@@ -584,12 +549,12 @@ export function EstimateDetail({
         </>
       )}
 
-      {/* Sticky action — sits above the BottomNav (which is at bottom-0). */}
-      <div className="fixed bottom-24 left-0 right-0 z-30 safe-x pointer-events-none">
+      {/* Sticky action — 아래 메뉴 바로 위. 바탕을 깔아 단추와 메뉴 사이로 내용이 비치지 않게. */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 safe-x pointer-events-none bg-gradient-to-t from-background via-background to-transparent pt-5 above-nav">
         <div className="max-w-lg mx-auto px-4 pointer-events-auto">
           <Button
             onClick={() => router.push(`/sites/${est.siteId}/estimates/${est.id}/preview`)}
-            className="w-full h-14 rounded-2xl text-base font-semibold flex items-center justify-center gap-2 shadow-lg shadow-primary/25 pressable"
+            className="w-full shadow-lg shadow-primary/25"
           >
             <FileText size={20} />
             견적서 미리보기
@@ -647,11 +612,11 @@ function SentPdfList({ estimateId, latestPath, hidden }: { estimateId: string; l
           >
             <span className="text-sm text-foreground tabular-nums">{SENT_AT_FMT.format(new Date(it.sentAt))}</span>
             <span className="flex items-center gap-2 shrink-0">
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+              <span className="text-2xs font-semibold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
                 {it.detail === "detailed" ? "상세" : "간단"}
               </span>
-              {it.size !== null && <span className="text-[11px] text-muted-foreground tabular-nums">{fmtSize(it.size)}</span>}
-              <ExternalLink size={13} className="text-muted-foreground/60" />
+              {it.size !== null && <span className="text-2xs text-muted-foreground tabular-nums">{fmtSize(it.size)}</span>}
+              <ExternalLink size={13} className="text-muted-foreground" />
             </span>
           </a>
         ))}
@@ -660,7 +625,7 @@ function SentPdfList({ estimateId, latestPath, hidden }: { estimateId: string; l
         <button
           type="button"
           onClick={() => setShowAll((v) => !v)}
-          className="w-full min-h-11 text-xs font-medium text-muted-foreground pressable"
+          className={btn("sub", "w-full mb-3")}
         >
           {showAll ? "접기" : `${items.length - 3}개 더 보기`}
         </button>
@@ -682,11 +647,11 @@ function EditableRow({
   danger?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between py-2.5 first:pt-0">
-      <span className={`text-sm ${danger ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>{label}</span>
+    <div className={`py-1.5 first:pt-0 ${editing ? "space-y-1.5" : "flex items-center justify-between gap-2"}`}>
+      <span className={`block text-sm ${danger ? "text-red-600 font-semibold" : "text-muted-foreground"}`}>{label}</span>
       {editing ? (
-        <div className="flex items-center gap-1.5">
-          <div className="relative w-36">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
             <Input
               autoFocus
               type="text"
@@ -698,28 +663,28 @@ function EditableRow({
                 if (e.key === "Escape") onCancel();
               }}
               // 단위 글자 폭만큼 비워 둔다 — '원/평'이 마지막 숫자를 덮던 문제.
-              className={`h-10 text-right tabular-nums rounded-lg ${unit.length > 1 ? "pr-11" : "pr-8"}`}
+              className={`text-right tabular-nums ${unit.length > 1 ? "pr-14": "pr-9"}`}
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">{unit}</span>
           </div>
-          <Button size="sm" onClick={onSave} disabled={disabled} className="h-10 w-10 p-0 rounded-lg" aria-label="저장"><Check size={16} /></Button>
-          <Button size="sm" variant="outline" onClick={onCancel} className="h-10 w-10 p-0 rounded-lg" aria-label="취소"><X size={16} /></Button>
+          <Button square onClick={onSave} disabled={disabled} aria-label="저장"><Check size={20} /></Button>
+          <Button square kind="sub" onClick={onCancel} aria-label="취소"><X size={20} /></Button>
         </div>
       ) : (
         <button
           onClick={onEdit}
           disabled={disabled}
-          className="flex items-center gap-1.5 pressable rounded-lg px-2 py-1 -mr-2"
+          className="min-h-11 flex items-center gap-1.5 pressable rounded-lg px-2 -mr-2"
         >
           <span className={`text-sm tabular-nums ${
             danger ? "font-bold text-red-600"
             : highlight ? "font-bold text-foreground"
-            : placeholder ? "text-muted-foreground/60"
+            : placeholder ? "text-muted-foreground"
             : "font-semibold text-foreground"
           }`}>
             {display}
           </span>
-          <Edit2 size={13} className={danger ? "text-red-400" : "text-muted-foreground/50"} />
+          <Edit2 size={15} className={danger ? "text-red-600" : "text-muted-foreground"} />
         </button>
       )}
     </div>
@@ -748,46 +713,44 @@ function EditEstimateButton({ estimateId, siteId, keptNote }: {
     router.push(`/sites/${siteId}/estimates/new?edit=${estimateId}`);
   }
 
+  if (!confirming) {
+    return (
+      <button type="button" onClick={() => setConfirming(true)} className={btn("sub", "w-full")}>
+        <Edit3 size={18} />입력값 수정
+      </button>
+    );
+  }
   return (
     <div className="bg-card rounded-2xl border border-border/60 p-4">
-      {confirming ? (
-        <div className="space-y-3">
-          <p className="text-sm font-medium text-foreground text-center">
-            입력값을 수정하시면 <b className="text-amber-700">아래 항목이 초기화</b>됩니다:
-          </p>
-          <ul className="text-[11px] text-muted-foreground space-y-0.5 pl-4 list-disc">
-            <li>인라인으로 수정한 라인아이템 금액</li>
-            <li>견적 상세에서 직접 추가/삭제한 라인</li>
-          </ul>
-          <p className="text-xs font-medium text-foreground bg-primary/5 rounded-xl px-3 py-2">{keptNote}</p>
-          <p className="text-[11px] text-muted-foreground">
-            입력 폼의 &apos;기타 비용&apos;은 유지됩니다 (2026-09-28 이전 견적은 다시 입력 필요).
-            견적 번호와 발송 기록은 유지되고, 단가·회사 정보·고객 정보·발행일은 지금 기준으로 다시 저장됩니다 (재발행).
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setConfirming(false)}
-              className="flex-1 h-11 rounded-xl text-sm"
-            >
-              취소
-            </Button>
-            <Button
-              onClick={goEdit}
-              className="flex-1 h-11 rounded-xl text-sm font-semibold"
-            >
-              계속 수정
-            </Button>
-          </div>
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-foreground text-center">
+          입력값을 수정하시면 <b className="text-amber-700">아래 항목이 초기화</b>됩니다:
+        </p>
+        <ul className="text-2xs text-muted-foreground space-y-0.5 pl-4 list-disc">
+          <li>견적 상세에서 고친 항목 금액</li>
+          <li>견적 상세에서 직접 추가하거나 지운 항목</li>
+        </ul>
+        <p className="text-xs font-medium text-foreground bg-primary/5 rounded-xl px-3 py-2">{keptNote}</p>
+        <p className="text-2xs text-muted-foreground">
+          입력 폼의 &apos;기타 비용&apos;은 유지됩니다 (2026-09-28 이전 견적은 다시 입력 필요).
+          견적 번호와 발송 기록은 유지되고, 단가·회사 정보·고객 정보·발행일은 지금 기준으로 다시 저장됩니다 (재발행).
+        </p>
+        <div className="flex gap-2">
+          <Button
+            kind="sub"
+            onClick={() => setConfirming(false)}
+            className="flex-1"
+          >
+            취소
+          </Button>
+          <Button
+            onClick={goEdit}
+            className="flex-1"
+          >
+            계속 수정
+          </Button>
         </div>
-      ) : (
-        <button
-          onClick={() => setConfirming(true)}
-          className="w-full flex items-center justify-center gap-1.5 text-sm font-medium text-primary py-2 pressable"
-        >
-          <Edit3 size={15} /> 입력값 수정
-        </button>
-      )}
+      </div>
     </div>
   );
 }
@@ -812,39 +775,38 @@ function DeleteEstimateButton({ estimateId, siteId }: { estimateId: string; site
     }
   }
 
+  if (!confirming) {
+    return (
+      <button type="button" onClick={() => setConfirming(true)} className={btn("danger", "w-full")}>
+        <Trash2 size={18} />견적 삭제
+      </button>
+    );
+  }
   return (
     <div className="bg-card rounded-2xl border border-destructive/20 p-4">
-      {confirming ? (
-        <div className="space-y-3">
-          <p className="text-sm font-medium text-destructive text-center">
-            이 견적을 삭제하시겠습니까? 되돌릴 수 없습니다.
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setConfirming(false)}
-              disabled={deleting}
-              className="flex-1 h-11 rounded-xl text-sm"
-            >
-              취소
-            </Button>
-            <Button
-              onClick={doDelete}
-              disabled={deleting}
-              className="flex-1 h-11 rounded-xl text-sm font-semibold bg-destructive text-white hover:bg-destructive/90"
-            >
-              {deleting ? "삭제 중..." : "예, 삭제"}
-            </Button>
-          </div>
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-destructive text-center">
+          이 견적을 삭제하시겠습니까? 되돌릴 수 없습니다.
+        </p>
+        <div className="flex gap-2">
+          <Button
+            kind="sub"
+            onClick={() => setConfirming(false)}
+            disabled={deleting}
+            className="flex-1"
+          >
+            취소
+          </Button>
+          <Button
+            kind="danger"
+            onClick={doDelete}
+            disabled={deleting}
+            className="flex-1"
+          >
+            {deleting ? "삭제 중..." : "예, 삭제"}
+          </Button>
         </div>
-      ) : (
-        <button
-          onClick={() => setConfirming(true)}
-          className="w-full flex items-center justify-center gap-1.5 text-sm font-medium text-destructive/80 py-2 pressable"
-        >
-          <Trash2 size={15} /> 견적 삭제
-        </button>
-      )}
+      </div>
     </div>
   );
 }
@@ -907,26 +869,25 @@ function TermsCard({
       <div className="space-y-1 divide-y divide-border/40">
         <div className="py-2 first:pt-0">
           {editing === "payment" ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <Input
-                autoFocus value={paymentInput}
+                autoFocus aria-label="결제 조건" value={paymentInput}
                 onChange={(e) => setPaymentInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") savePayment(); if (e.key === "Escape") close(); }}
                 placeholder="예: 계약금 10% / 잔금 90%"
-                className="h-10 text-sm rounded-lg flex-1"
               />
-              <Button size="sm" onClick={savePayment} disabled={busy} className="h-10 w-10 p-0 rounded-lg" aria-label="저장"><Check size={15} /></Button>
-              <Button size="sm" variant="outline" onClick={close} className="h-10 w-10 p-0 rounded-lg" aria-label="취소"><X size={15} /></Button>
+              <Button square onClick={savePayment} disabled={busy} aria-label="저장"><Check size={20} /></Button>
+              <Button square kind="sub" onClick={close} aria-label="취소"><X size={20} /></Button>
             </div>
           ) : (
             <button
               onClick={() => { setPaymentInput(paymentTerms); setEditing("payment"); }}
-              className="w-full flex items-center justify-between pressable rounded-lg px-1 py-1 -mx-1"
+              className="w-full min-h-11 flex items-center justify-between gap-3 pressable rounded-lg"
             >
-              <span className="text-sm text-muted-foreground">결제 조건</span>
-              <span className="flex items-center gap-1">
+              <span className="text-sm text-muted-foreground shrink-0">결제 조건</span>
+              <span className="flex items-center gap-1.5 text-right">
                 <span className="text-sm font-medium text-foreground">{paymentTerms}</span>
-                <Edit2 size={12} className="text-muted-foreground/50" />
+                <Edit2 size={15} className="text-muted-foreground shrink-0" />
               </span>
             </button>
           )}
@@ -939,22 +900,22 @@ function TermsCard({
                   autoFocus type="number" value={validityInput}
                   onChange={(e) => setValidityInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") saveValidity(); if (e.key === "Escape") close(); }}
-                  className="h-10 pr-7 text-right text-sm tabular-nums rounded-lg"
+                  className="pr-7 text-right tabular-nums"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">일</span>
               </div>
-              <Button size="sm" onClick={saveValidity} disabled={busy} className="h-10 w-10 p-0 rounded-lg" aria-label="저장"><Check size={15} /></Button>
-              <Button size="sm" variant="outline" onClick={close} className="h-10 w-10 p-0 rounded-lg" aria-label="취소"><X size={15} /></Button>
+              <Button square onClick={saveValidity} disabled={busy} aria-label="저장"><Check size={20} /></Button>
+              <Button square kind="sub" onClick={close} aria-label="취소"><X size={20} /></Button>
             </div>
           ) : (
             <button
               onClick={() => { setValidityInput(String(validityDays)); setEditing("validity"); }}
-              className="w-full flex items-center justify-between pressable rounded-lg px-1 py-1 -mx-1"
+              className="w-full min-h-11 flex items-center justify-between gap-3 pressable rounded-lg"
             >
               <span className="text-sm text-muted-foreground">유효기간</span>
               <span className="flex items-center gap-1">
                 <span className="text-sm font-medium text-foreground tabular-nums">{validityDays}일</span>
-                <Edit2 size={12} className="text-muted-foreground/50" />
+                <Edit2 size={15} className="text-muted-foreground shrink-0" />
               </span>
             </button>
           )}
@@ -997,11 +958,11 @@ function AddLineForm({
   return (
     <div className="bg-card rounded-2xl border border-primary/30 p-4 space-y-2.5">
       <p className="text-sm font-semibold text-foreground">항목 직접 추가</p>
-      <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="항목 이름 (예: 추가 철거)" className="h-11 rounded-xl" />
-      <div className="grid grid-cols-3 gap-2">
-        <Input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" placeholder="수량" className="h-11 rounded-xl text-right tabular-nums" />
-        <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="단위" className="h-11 rounded-xl" />
-        <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" placeholder="단가(원)" className="h-11 rounded-xl text-right tabular-nums" />
+      <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="항목 이름 (예: 추가 철거)" />
+      <div className="grid grid-cols-2 gap-2">
+        <Input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" placeholder="수량" className="text-right tabular-nums" />
+        <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="단위" />
+        <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" placeholder="단가 (원)" className="col-span-2 text-right tabular-nums" />
       </div>
       <div className="flex gap-1.5">
         {ADD_CATEGORIES.map((c) => (
@@ -1009,15 +970,16 @@ function AddLineForm({
             key={c.value}
             type="button"
             onClick={() => setCategory(c.value)}
-            className={`flex-1 h-10 rounded-xl text-xs font-semibold border pressable ${category === c.value ? "bg-primary/10 text-primary border-primary/40" : "bg-card text-muted-foreground border-border/60"}`}
+            aria-pressed={category === c.value}
+            className={pick(category === c.value, "flex-1")}
           >
             {c.label}
           </button>
         ))}
       </div>
       <div className="flex gap-2 pt-1">
-        <Button variant="outline" onClick={onCancel} className="flex-1 h-11 rounded-xl text-sm">취소</Button>
-        <Button onClick={submit} disabled={busy} className="flex-1 h-11 rounded-xl text-sm font-semibold">추가</Button>
+        <Button kind="sub" onClick={onCancel} className="flex-1">취소</Button>
+        <Button onClick={submit} disabled={busy} className="flex-1">추가</Button>
       </div>
     </div>
   );

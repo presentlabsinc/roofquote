@@ -1,4 +1,5 @@
 "use client"; // Error boundaries must be Client Components
+import { btn } from "@/lib/button-style";
 import { useEffect } from "react";
 import Link from "next/link";
 
@@ -19,16 +20,16 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
         <p className="text-sm text-muted-foreground mt-2">
           잠시 후 다시 시도해 주세요. 계속되면 네트워크 연결을 확인해 주세요.
         </p>
-        {error.digest && <p className="text-[11px] text-muted-foreground/70 mt-2 tabular-nums">오류 코드 {error.digest}</p>}
+        {error.digest && <p className="text-2xs text-muted-foreground mt-2 tabular-nums">오류 코드 {error.digest}</p>}
         <div className="flex gap-2 mt-6">
           <button
             type="button"
             onClick={() => retry()}
-            className="flex-1 h-12 rounded-2xl bg-primary text-primary-foreground text-sm font-semibold pressable"
+            className={btn("main", "flex-1")}
           >
             다시 시도
           </button>
-          <Link href="/" className="flex-1 h-12 rounded-2xl border border-border bg-card text-sm font-semibold flex items-center justify-center pressable">
+          <Link href="/" className={btn("sub", "flex-1")}>
             홈으로
           </Link>
         </div>

@@ -8,16 +8,17 @@
  *                                    예: "건물 둘레", "처마 돌출"
  * - 소형 필드 라벨 (입력 위 보조):    text-xs font-medium text-muted-foreground mb-1.5 block
  *                                    예: "시공 면적"
- * - 섹션 설명 (제목 바로 아래 회색):  text-[11px] text-muted-foreground -mt-1 mb-2
- * - 입력 아래 도움말 (한 줄 안내):    text-[10px] text-muted-foreground mt-1.5
+ * - 섹션 설명 (제목 바로 아래 회색):  text-2xs text-muted-foreground -mt-1 mb-2
+ * - 입력 아래 도움말 (한 줄 안내):    text-2xs text-muted-foreground mt-1.5
  * - 칩 버튼 라벨 (선택용):            text-sm font-semibold
- * - 칩 안의 보조 설명 (icon+label):   text-[10px] text-muted-foreground
+ * - 칩 안의 보조 설명 (icon+label):   text-2xs text-muted-foreground
  * - 큰 숫자 입력 (UnitInput):         text-xl font-bold tabular-nums
  * - 일반 숫자 입력 (NumberStepper):   text-lg font-bold tabular-nums
  *
  * 색상: 본문 = text-foreground, 보조/회색 = text-muted-foreground, 강조 = text-primary.
  * ─────────────────────────────────────────────────────────────────────
  */
+import { btn, pick, ICON_BUTTON } from "@/lib/button-style";
 import { memo, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -88,7 +89,7 @@ import { previewMaterialBase } from "@/lib/estimate-input";
 import { newRequestId } from "@/lib/request-id";
 import { useMountedRef } from "@/lib/use-mounted";
 import { useDraftAutosave, type DraftTarget } from "./use-draft-autosave";
-import { Ruler, ListChecks, Users, Hammer, Palette, Layers, Wrench, Building2, Plus, X, Receipt, Percent, Package, Pickaxe, Calendar, Coins, ChevronDown, ChevronUp, CloudRain, Waves } from "lucide-react";
+import { Minus, Ruler, ListChecks, Users, Hammer, Palette, Layers, Wrench, Building2, Plus, X, Receipt, Percent, Package, Pickaxe, Calendar, Coins, ChevronDown, ChevronUp, CloudRain, Waves } from "lucide-react";
 
 interface Props {
   siteId: string;
@@ -750,23 +751,13 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 key={t.value}
                 type="button"
                 onClick={() => pickConstructionType(t.value)}
-                className={`w-full text-left rounded-2xl px-4 py-3.5 border-2 pressable flex items-center gap-3 ${
-                  constructionType === t.value ? "border-primary bg-primary/5" : "border-border/60 bg-card"
-                }`}
+                aria-pressed={constructionType === t.value}
+                className={pick(constructionType === t.value, "w-full justify-start gap-3 px-4 py-2.5 text-left")}
               >
-                <span className="text-2xl">{t.icon}</span>
+                <span className="grid place-items-center size-10 shrink-0 rounded-lg bg-white text-2xl leading-none">{t.icon}</span>
                 <div className="flex-1 min-w-0">
-                  <div className={`text-sm font-semibold ${constructionType === t.value ? "text-primary" : "text-foreground"}`}>
-                    {t.label}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">{t.desc}</div>
-                </div>
-                <div className={`w-5 h-5 rounded-full border-2 shrink-0 ${
-                  constructionType === t.value ? "border-primary bg-primary" : "border-border"
-                }`}>
-                  {constructionType === t.value && (
-                    <div className="w-full h-full flex items-center justify-center text-white text-xs">✓</div>
-                  )}
+                  <div>{t.label}</div>
+                  <div className="text-2xs font-medium opacity-85 mt-0.5">{t.desc}</div>
                 </div>
               </button>
             ))}
@@ -780,17 +771,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
             <UnitInput label="평" unit="평" value={pyeongInput} onChange={handlePyeongChange} />
             <UnitInput label="㎡" unit="㎡" value={sqmInput} onChange={handleSqmChange} />
           </div>
-          <p className="text-[10px] text-muted-foreground mt-1.5">평 또는 ㎡ 어디든 입력하면 자동 변환</p>
+          <p className="text-2xs text-muted-foreground mt-1.5">평 또는 ㎡ 어디든 입력하면 자동 변환</p>
 
           <button
             type="button"
             onClick={() => setShowBuildingArea((v) => !v)}
-            className="mt-4 flex items-center gap-2 text-xs font-medium text-primary pressable"
-          >
-            <span className="w-5 h-5 rounded-md border border-primary/40 flex items-center justify-center text-[11px]">
-              {showBuildingArea ? "−" : "+"}
-            </span>
-            건물 면적 (옵션)
+            className={btn("sub", "w-full mt-3")}
+            >
+              {showBuildingArea ? <Minus size={18} /> : <Plus size={18} />}건물 면적 (옵션)
           </button>
 
           {showBuildingArea && (
@@ -807,7 +795,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
           <>
             {/* STEP 2.5: 건물 평면 형태 — 자재 자동 추정용 */}
             <Section icon={<Building2 size={18} />} title="건물 평면 형태">
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">
                 건물 모양으로 둘레·꺾임 자동 추정 (자재 수량 계산에 사용)
               </p>
               <div className="grid grid-cols-3 gap-2">
@@ -820,14 +808,11 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                       setBuildingShape(s.value);
                       untouch("perimeter", "rail");
                     }}
-                    className={`pressable rounded-2xl py-3 px-2 border-2 flex flex-col items-center gap-0.5 ${
-                      buildingShape === s.value
-                        ? "border-primary bg-primary/5 text-primary"
-                        : "border-border/60 bg-card text-foreground"
-                    }`}
+                    aria-pressed={buildingShape === s.value}
+                    className={pick(buildingShape === s.value, "flex-col gap-0.5 py-2.5")}
                   >
-                    <span className="text-sm font-semibold">{s.label}</span>
-                    <span className="text-[10px] text-muted-foreground">{s.desc}</span>
+                    <span>{s.label}</span>
+                    <span className="text-2xs font-medium opacity-85">{s.desc}</span>
                   </button>
                 ))}
               </div>
@@ -860,7 +845,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             {isRoof ? "건물 둘레" : "지붕 둘레"}
                           </Label>
                           {estPerim > 0 && (
-                            <p className="text-[11px] text-muted-foreground mb-2 tabular-nums">
+                            <p className="text-2xs text-muted-foreground mb-2 tabular-nums">
                               추정 {estPerim}m ({source}) · 버튼으로 1m 씩 조정 또는 직접 입력
                             </p>
                           )}
@@ -871,7 +856,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             unit="m"
                           />
                           {touched.perimeter && estPerim > 0 && (
-                            <button type="button" onClick={() => untouch("perimeter")} className="text-[11px] text-primary mt-1.5 pressable">
+                            <button type="button" onClick={() => untouch("perimeter")} className={btn("sub", "w-full mt-2")}>
                               자동값({estPerim}m)으로 되돌리기
                             </button>
                           )}
@@ -882,7 +867,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                           <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                             처마 돌출 (사방)
                           </Label>
-                          <p className="text-[11px] text-muted-foreground mb-2">
+                          <p className="text-2xs text-muted-foreground mb-2">
                             0 = 평지붕 · 50 = 일반 · 100 = 한옥 — 버튼으로 10cm 씩
                           </p>
                           <NumberStepper
@@ -892,7 +877,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             unit="cm"
                           />
                           {currentPerim > 0 && overhangCm > 0 && (
-                            <p className="text-[11px] text-muted-foreground mt-2 tabular-nums">
+                            <p className="text-2xs text-muted-foreground mt-2 tabular-nums">
                               → 처마 외곽 둘레 <b>{eavePerim}m</b> (= {currentPerim} + 8 × {(overhangCm / 100).toFixed(2)})
                             </p>
                           )}
@@ -905,7 +890,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
               )}
               {/* 스틸방수: 건물 형태만 코너 수 (플래싱 계산)용으로 활용. 둘레/처마 입력 없음 */}
               {buildingShape && constructionType === "steelWaterproof" && (
-                <p className="text-[11px] text-muted-foreground mt-3 pt-3 border-t border-border/40">
+                <p className="text-2xs text-muted-foreground mt-3 pt-3 border-t border-border/40">
                   스틸방수는 건물 형태만 플래싱 코너 계산에 사용. 둘레는 공사 범위 → 난간/두겁에서 직접 입력.
                 </p>
               )}
@@ -924,7 +909,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   />
                 }
               >
-                <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
+                <p className="text-2xs text-muted-foreground -mt-1 mb-2">
                   용마루·처마 길이 + 강판 로스율 자동 계산
                   {roofShape && !showRoofDetails && (
                     <> · 선택됨: <b>{ROOF_SHAPES.find((s) => s.value === roofShape)?.label ?? roofShape}</b></>
@@ -938,27 +923,23 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                           key={s.value}
                           type="button"
                           onClick={() => setRoofShape(roofShape === s.value ? null : s.value)}
-                          className={`pressable rounded-2xl py-3 px-2 border-2 flex flex-col items-center gap-1 ${
-                            roofShape === s.value
-                              ? "border-primary bg-primary/5 text-primary"
-                              : "border-border/60 bg-card text-foreground"
-                          }`}
+                          aria-pressed={roofShape === s.value}
+                    className={pick(roofShape === s.value, "flex-col gap-0.5 py-2.5")}
                         >
-                          <span className="text-sm font-bold">{s.label}</span>
-                          <span className="text-[10px] text-muted-foreground">{s.desc}</span>
+                          <span>{s.label}</span>
+                    <span className="text-2xs font-medium opacity-85">{s.desc}</span>
                         </button>
                       ))}
                     </div>
                     {roofShape === "other" && (
                       <div className="mt-3 pt-3 border-t border-border/40">
-                        <Label className="text-[10px] text-muted-foreground mb-1 block">
+                        <Label className="text-2xs text-muted-foreground mb-1 block">
                           메모 — 어떤 형태인지 간략히
                         </Label>
                         <Input
                           value={roofShapeNote}
                           onChange={(e) => setRoofShapeNote(e.target.value)}
                           placeholder="예: 박공 + 한쪽 외쪽, ㄷ자 일부만 모임"
-                          className="h-11 rounded-xl text-sm"
                         />
                       </div>
                     )}
@@ -983,7 +964,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                       {/* 폐기물 트럭 수 */}
                       {key === "waste" && scope.waste && (
                         <div className="mt-2 ml-3">
-                          <Label className="text-[10px] text-muted-foreground mb-1 block">트럭 수 ({eff.wasteDisposalCost.toLocaleString("ko-KR")}원/차)</Label>
+                          <Label className="text-2xs text-muted-foreground mb-1 block">트럭 수 ({eff.wasteDisposalCost.toLocaleString("ko-KR")}원/차)</Label>
                           <NumberStepper
                             value={wasteTrucks}
                             onChange={setWasteTrucks}
@@ -1013,7 +994,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                               난간 둘레
                             </Label>
-                            <p className="text-[11px] text-muted-foreground mb-2">
+                            <p className="text-2xs text-muted-foreground mb-2">
                               외벽 + 계단 등 실제 난간 길이 (줄자로 측정)
                             </p>
                             <NumberStepper
@@ -1023,7 +1004,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                               unit="m"
                             />
                             {touched.rail && autoRail > 0 && (
-                              <button type="button" onClick={() => untouch("rail")} className="text-[11px] text-primary mt-1.5 pressable">
+                              <button type="button" onClick={() => untouch("rail")} className={btn("sub", "w-full mt-2")}>
                                 자동값({autoRail}m)으로 되돌리기
                               </button>
                             )}
@@ -1040,7 +1021,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                               옥탑 구조물 둘레
                             </Label>
-                            <p className="text-[11px] text-muted-foreground mb-2">
+                            <p className="text-2xs text-muted-foreground mb-2">
                               계단실 / 창고 등 외벽 둘레 (줄자로 측정)
                             </p>
                             <NumberStepper
@@ -1054,7 +1035,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                               옥탑 구조물 높이
                             </Label>
-                            <p className="text-[11px] text-muted-foreground mb-2">
+                            <p className="text-2xs text-muted-foreground mb-2">
                               일반 옥탑방 ~250cm, 낮은 창고 ~150cm — 외벽 강판 면적 계산
                             </p>
                             <NumberStepper
@@ -1064,12 +1045,12 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                               unit="cm"
                             />
                           </div>
-                          <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-3">
                             <div>
                               <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                                 출입문
                               </Label>
-                              <p className="text-[10px] text-muted-foreground mb-2">
+                              <p className="text-2xs text-muted-foreground mb-2">
                                 트림 절곡 (문당 ~6m)
                               </p>
                               <NumberStepper
@@ -1083,7 +1064,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                               <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                                 창문
                               </Label>
-                              <p className="text-[10px] text-muted-foreground mb-2">
+                              <p className="text-2xs text-muted-foreground mb-2">
                                 트림 절곡 (창당 ~4m)
                               </p>
                               <NumberStepper
@@ -1099,7 +1080,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                       {/* 새 배수구 타공 개수 */}
                       {key === "drainHole" && scope.drainHole && (
                         <div className="mt-2 ml-3">
-                          <Label className="text-[10px] text-muted-foreground mb-1 block">
+                          <Label className="text-2xs text-muted-foreground mb-1 block">
                             개수 ({eff.drainHolePrice > 0
                               ? `${eff.drainHolePrice.toLocaleString("ko-KR")}원/개`
                               : "원가 0원 — 마진으로 청구, 단가는 설정에서"})
@@ -1115,7 +1096,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                       {/* 엔드캡 개수 */}
                       {key === "endCap" && scope.endCap && (
                         <div className="mt-2 ml-3">
-                          <Label className="text-[10px] text-muted-foreground mb-1 block">
+                          <Label className="text-2xs text-muted-foreground mb-1 block">
                             개수 ({eff.endCapPrice.toLocaleString("ko-KR")}원/개)
                           </Label>
                           <NumberStepper
@@ -1129,7 +1110,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                       {/* 처마/덴조 건수 — 건당 시공 */}
                       {key === "eave" && scope.eave && (
                         <div className="mt-2 ml-3">
-                          <Label className="text-[10px] text-muted-foreground mb-1 block">
+                          <Label className="text-2xs text-muted-foreground mb-1 block">
                             건수 ({(eff as unknown as { denjoPricePerUnit?: number }).denjoPricePerUnit?.toLocaleString("ko-KR") ?? "—"}원/건)
                           </Label>
                           <NumberStepper
@@ -1150,7 +1131,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 (물받이 부속 자재는 추가 자재 카탈로그 'gutter' 카테고리에 별도로 있음) */}
             {constructionType !== "steelWaterproof" ? (
               <Section icon={<CloudRain size={18} />} title="물받이">
-                <Label className="text-[11px] text-muted-foreground mb-2 block">
+                <Label className="text-2xs text-muted-foreground mb-2 block">
                   설치 면 (전부 = 4면, 0개 = 안함)
                 </Label>
                 <div className="grid grid-cols-4 gap-1.5">
@@ -1161,11 +1142,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                         key={side}
                         type="button"
                         onClick={() => toggleGutterSide(side)}
-                        className={`pressable rounded-xl py-2.5 text-sm font-semibold border ${
-                          active
-                            ? "bg-primary text-primary-foreground border-primary"
-                            : "bg-card text-foreground border-border/60"
-                        }`}
+                        aria-pressed={active}
+                  className={pick(active)}
                       >
                         {GUTTER_SIDE_LABELS[side]}
                       </button>
@@ -1174,7 +1152,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 </div>
                 {gutterSides.size > 0 && (
                   <div className="mt-3">
-                    <Label className="text-[11px] text-muted-foreground mb-1 block">
+                    <Label className="text-2xs text-muted-foreground mb-1 block">
                       총 길이 ({eff.gutterPricePerM.toLocaleString("ko-KR")}원/m)
                     </Label>
                     <div className="flex items-center gap-2">
@@ -1185,12 +1163,12 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                         onChange={(e) => { setGutterLength(e.target.value); touch("gutter"); }}
                         onBlur={(e) => { if (!e.target.value) untouch("gutter"); }}
                         placeholder={autoGutter > 0 ? String(autoGutter) : "총 길이"}
-                        className="h-11 rounded-xl tabular-nums flex-1"
+                        className="tabular-nums flex-1"
                       />
                       <span className="text-sm text-muted-foreground font-medium w-6">m</span>
                     </div>
                     <div className="mt-3">
-                      <Label className="text-[11px] text-muted-foreground mb-1 block">
+                      <Label className="text-2xs text-muted-foreground mb-1 block">
                         선홈통 ({eff.downspoutUnitPrice.toLocaleString("ko-KR")}원/개)
                       </Label>
                       <NumberStepper
@@ -1210,7 +1188,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                       스테인리스 배수로 길이
                     </Label>
-                    <p className="text-[11px] text-muted-foreground mb-2">
+                    <p className="text-2xs text-muted-foreground mb-2">
                       옥상 바닥 배수로 · {eff.stainlessDrainPricePerM.toLocaleString("ko-KR")}원/m · 0 = 안함
                     </p>
                     <div className="flex items-center gap-2">
@@ -1221,7 +1199,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                         onChange={(e) => { setStainlessDrainLength(e.target.value); touch("drain"); }}
                         onBlur={(e) => { if (!e.target.value) untouch("drain"); }}
                         placeholder={autoDrain > 0 ? String(autoDrain) : "0"}
-                        className="h-11 rounded-xl tabular-nums flex-1"
+                        className="tabular-nums flex-1"
                       />
                       <span className="text-sm text-muted-foreground font-medium w-6">m</span>
                     </div>
@@ -1230,7 +1208,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     <Label className="text-sm font-semibold text-foreground mb-1.5 block">
                       홈통 개수
                     </Label>
-                    <p className="text-[11px] text-muted-foreground mb-2">
+                    <p className="text-2xs text-muted-foreground mb-2">
                       배수로에서 아래로 내려오는 홈통 · {eff.downspoutUnitPrice.toLocaleString("ko-KR")}원/개
                     </p>
                     <NumberStepper
@@ -1245,16 +1223,13 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     <button
                       type="button"
                       onClick={() => setShowAwningGutter((v) => !v)}
-                      className="flex items-center gap-2 text-xs font-medium text-primary pressable"
-                    >
-                      <span className="w-5 h-5 rounded-md border border-primary/40 flex items-center justify-center text-[11px]">
-                        {showAwningGutter ? "−" : "+"}
-                      </span>
-                      차양 물받이 (옵션)
+                      className={btn("sub", "w-full")}
+            >
+              {showAwningGutter ? <Minus size={18} /> : <Plus size={18} />}차양 물받이 (옵션)
                     </button>
                     {showAwningGutter && (
                       <div className="mt-3">
-                        <p className="text-[11px] text-muted-foreground mb-2">
+                        <p className="text-2xs text-muted-foreground mb-2">
                           차양이 따로 있는 경우만 · {eff.gutterPricePerM.toLocaleString("ko-KR")}원/m · 0 = 안함
                         </p>
                         <div className="flex items-center gap-2">
@@ -1264,7 +1239,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             value={gutterLength}
                             onChange={(e) => setGutterLength(e.target.value)}
                             placeholder="0"
-                            className="h-11 rounded-xl tabular-nums flex-1"
+                            className="tabular-nums flex-1"
                           />
                           <span className="text-sm text-muted-foreground font-medium w-6">m</span>
                         </div>
@@ -1300,18 +1275,15 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
 
             {/* STEP 4: Thickness */}
             <Section icon={<Layers size={18} />} title="강판 두께">
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">기본 0.45t</p>
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">기본 0.45t</p>
               <div className="grid grid-cols-4 gap-2">
                 {THICKNESSES.map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setThickness(t)}
-                    className={`pressable rounded-xl px-2 py-2.5 text-sm font-semibold border ${
-                      thickness === t
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-card text-foreground border-border/60"
-                    }`}
+                    aria-pressed={thickness === t}
+                  className={pick(thickness === t)}
                   >
                     {t}t
                   </button>
@@ -1322,17 +1294,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
             {/* STEP 5: Texture + Color */}
             <Section icon={<Palette size={18} />} title="색상 / 텍스처">
               <Label className="text-xs text-muted-foreground mb-1.5 block font-medium">텍스처</Label>
-              <div className="grid grid-cols-5 gap-1.5 mb-3">
+              <div className="grid grid-cols-4 gap-1.5 mb-3">
                 {TEXTURE_PRESETS.map((t) => (
                   <button
                     key={t}
                     type="button"
                     onClick={() => setTextureChoice(t)}
-                    className={`pressable rounded-xl px-2 py-2.5 text-sm font-semibold border ${
-                      textureChoice === t
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-card text-foreground border-border/60"
-                    }`}
+                    aria-pressed={textureChoice === t}
+                  className={pick(textureChoice === t)}
                   >
                     {t}
                   </button>
@@ -1340,11 +1309,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 <button
                   type="button"
                   onClick={() => setTextureChoice("기타")}
-                  className={`pressable rounded-xl px-2 py-2.5 text-sm font-semibold border ${
-                    textureChoice === "기타"
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-card text-foreground border-border/60"
-                  }`}
+                  aria-pressed={textureChoice === "기타"}
+                  className={pick(textureChoice === "기타")}
                 >
                   기타
                 </button>
@@ -1354,7 +1320,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   value={textureCustom}
                   onChange={(e) => setTextureCustom(e.target.value)}
                   placeholder="텍스처명 입력"
-                  className="mb-3 h-11 rounded-xl text-sm"
+                  className="mb-3"
                 />
               )}
 
@@ -1365,11 +1331,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     key={c}
                     type="button"
                     onClick={() => setColorChoice(c)}
-                    className={`pressable rounded-xl px-2 py-2.5 text-sm font-semibold border ${
-                      colorChoice === c
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-card text-foreground border-border/60"
-                    }`}
+                    aria-pressed={colorChoice === c}
+                  className={pick(colorChoice === c)}
                   >
                     {c}
                   </button>
@@ -1377,13 +1340,10 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 <button
                   type="button"
                   onClick={() => setColorChoice("기타")}
-                  className={`pressable rounded-xl px-2 py-2.5 text-sm font-semibold border ${
-                    colorChoice === "기타"
-                      ? "bg-primary text-primary-foreground border-primary"
-                      : "bg-card text-foreground border-border/60"
-                  }`}
+                  aria-pressed={colorChoice === "기타"}
+                  className={pick(colorChoice === "기타")}
                 >
-                  기타 (직접 입력)
+                  직접 입력
                 </button>
               </div>
               {colorChoice === "기타" && (
@@ -1391,14 +1351,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   value={colorCustom}
                   onChange={(e) => setColorCustom(e.target.value)}
                   placeholder="색상명 입력"
-                  className="mt-2.5 h-11 rounded-xl text-sm"
+                  className="mt-2.5"
                 />
               )}
             </Section>
 
             {/* 하지작업 (Substructure) */}
             <Section icon={<Pickaxe size={18} />} title="하지 작업" step={4}>
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">
                 강판 아래 시공되는 하지. ㎡당 단가로 자동 계산
               </p>
               <div className="grid grid-cols-3 gap-2">
@@ -1407,11 +1367,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     key={opt.value}
                     type="button"
                     onClick={() => setSubstructureType(opt.value)}
-                    className={`pressable rounded-2xl py-3 px-2 text-sm font-semibold border-2 flex flex-col items-center gap-1 ${
-                      substructureType === opt.value
-                        ? "border-primary bg-primary/5 text-primary"
-                        : "border-border/60 bg-card text-foreground"
-                    }`}
+                    aria-pressed={substructureType === opt.value}
+                    className={pick(substructureType === opt.value, "flex-col gap-1 py-2.5")}
                   >
                     <span className="text-lg leading-none">{opt.icon}</span>
                     <span>{opt.label}</span>
@@ -1426,7 +1383,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 const sqm = parseFloat(sqmInput) || 0;
                 const pieces = sqm > 0 ? Math.ceil(sqm * perSqm) : 0;
                 return (
-                  <p className="text-[11px] text-muted-foreground mt-2 text-center tabular-nums">
+                  <p className="text-2xs text-muted-foreground mt-2 text-center tabular-nums">
                     {perPiece.toLocaleString("ko-KR")}원/개 × {perSqm}개/㎡
                     {pieces > 0 && ` → 약 ${pieces}개 · ${(pieces * perPiece).toLocaleString("ko-KR")}원`}
                   </p>
@@ -1436,19 +1393,20 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
 
             {/* Loss rate toggle */}
             <Section icon={<Percent size={18} />} title="자재 로스율">
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-3">
+              <p className="text-2xs text-muted-foreground -mt-1 mb-3">
                 강판·파라펫·PE폼·스크류(대)에 적용 (자투리/낭비분). 하지·절곡·부자재는 미포함.
                 {!touched.loss && eff.lossRateMode === "auto" && roofShape && constructionType !== "steelWaterproof" ? " · 지붕 형태별 자동값" : ""}
               </p>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  role="switch" aria-checked={applyLossRate} aria-label="로스율 적용"
                   onClick={() => setApplyLossRate((v) => !v)}
-                  className={`w-12 h-7 rounded-full flex items-center px-0.5 pressable ${
-                    applyLossRate ? "bg-primary justify-end" : "bg-muted justify-start"
-                  }`}
+                  className="h-11 grid place-items-center shrink-0 pressable"
                 >
-                  <span className="w-6 h-6 rounded-full bg-white shadow-sm" />
+                  <span className={`w-12 h-7 rounded-full flex items-center px-0.5 ${applyLossRate ? "bg-primary justify-end" : "bg-muted-foreground/40 justify-start"}`}>
+                    <span className="w-6 h-6 rounded-full bg-white shadow-sm" />
+                  </span>
                 </button>
                 <span className="text-sm font-medium text-foreground flex-1">
                   {applyLossRate ? "로스율 적용 중" : "로스율 미적용"}
@@ -1461,7 +1419,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                       value={lossValue}
                       onChange={(e) => { setLossRatePct(e.target.value); touch("loss"); }}
                       onBlur={(e) => { if (!e.target.value) untouch("loss"); }}
-                      className="h-10 pr-7 text-right tabular-nums rounded-xl"
+                      className="pr-7 text-right tabular-nums"
                     />
                     <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
                   </div>
@@ -1486,11 +1444,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                           key={v}
                           type="button"
                           onClick={() => setFinishingMethod("ridge", v)}
-                          className={`pressable rounded-xl py-2.5 text-sm font-semibold border ${
-                            active
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "bg-card text-foreground border-border/60"
-                          }`}
+                          aria-pressed={active}
+                  className={pick(active)}
                         >
                           {label}
                         </button>
@@ -1498,15 +1453,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     })}
                   </div>
                   {resolveFinishingMethod("ridge", finishingMethods, materialType) === "ready" && (
-                    <p className="text-[10px] text-muted-foreground mt-1">
+                    <p className="text-2xs text-muted-foreground mt-1">
                       용마루 길이 ÷ 3m 규격 → 개수로 자동 환산
                     </p>
                   )}
                 </div>
               )}
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
-                각 카테고리는 <b>심플</b>(한 줄 자동 계산) 또는 <b>상세</b>(항목별) 모드 토글.
-                심플 = 빠름, 상세 = 정확. 단가는 모두 인라인 수정 가능.
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">
+                <b>간단</b>은 한 줄로 자동 계산, <b>상세</b>는 항목별로 고릅니다. 단가는 여기서 바로 고칠 수 있습니다.
               </p>
               <CatalogPicker
                 selections={catalogSelections}
@@ -1544,7 +1498,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 />
               }
             >
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">
                 복수 선택 · 종류별 단가
                 {insulationTypes.length > 0 && !showInsulation && (
                   <> · 선택됨: <b>{insulationTypes.map((t) => INSULATION_LABEL[t] ?? t).join(", ")}</b></>
@@ -1562,15 +1516,12 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                           key={t.value}
                           type="button"
                           onClick={() => toggleInsulationType(t.value)}
-                          className={`pressable rounded-xl px-2 py-2 border flex flex-col items-center gap-0.5 ${
-                            active
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "bg-card text-foreground border-border/60"
-                          }`}
+                          aria-pressed={active}
+                          className={pick(active, "flex-col gap-0.5 py-2")}
                         >
-                          <span className="text-sm font-semibold">{t.label}</span>
+                          <span>{t.label}</span>
                           {t.value !== "other" && price > 0 && (
-                            <span className={`text-[10px] tabular-nums ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>
+                            <span className="text-2xs font-medium tabular-nums opacity-85">
                               ㎡당 {price.toLocaleString("ko-KR")}원
                             </span>
                           )}
@@ -1580,14 +1531,13 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   </div>
                   {insulationTypes.includes("other") && (
                     <div className="mt-3 pt-3 border-t border-border/40">
-                      <Label className="text-[10px] text-muted-foreground mb-1 block">
+                      <Label className="text-2xs text-muted-foreground mb-1 block">
                         기타 단열재 — 종류/규격 간략히
                       </Label>
                       <Input
                         value={insulationNote}
                         onChange={(e) => setInsulationNote(e.target.value)}
                         placeholder="예: 글라스울 50T"
-                        className="h-11 rounded-xl text-sm"
                       />
                     </div>
                   )}
@@ -1597,7 +1547,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
 
             {/* STEP 7: Equipment — steppers */}
             <Section icon={<Wrench size={18} />} title="장비대" step={6}>
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">사용 장비 체크 + 일수 (− / + 로 조정)</p>
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">사용 장비 체크 + 일수 (− / + 로 조정)</p>
               <div className="space-y-2">
                 <EquipmentRow
                   active={!!scope.skylift} label="스카이차" onToggle={() => toggleScope("skylift")}
@@ -1620,7 +1570,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   <Label className="text-xs text-muted-foreground mb-1.5 block font-medium">기타 장비 메모 (가격은 아래 &apos;기타 비용&apos;에)</Label>
                   <Input
                     value={otherEquipment} onChange={(e) => setOtherEquipment(e.target.value)}
-                    placeholder="예: 크레인 1일, 지게차 2일" className="h-11 rounded-xl text-sm"
+                    placeholder="예: 크레인 1일, 지게차 2일"
                   />
                 </div>
               </div>
@@ -1637,7 +1587,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   unit="일"
                 />
                 {touched.workDays && (
-                  <button type="button" onClick={() => untouch("workDays")} className="text-[11px] text-primary -mt-1 pressable">
+                  <button type="button" onClick={() => untouch("workDays")} className={btn("sub", "w-full")}>
                     자동값({autoDays}일)으로 되돌리기
                   </button>
                 )}
@@ -1650,12 +1600,12 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 />
                 {/* 부대비용(경비) — 운송·식대는 자동 포함, 숙박·팀경비·제경비는 토글 + 인라인 조정 */}
                 <div className="pt-1 space-y-2">
-                  <Label className="text-[11px] text-muted-foreground">부대비용 (경비)</Label>
+                  <Label className="text-2xs text-muted-foreground">부대비용 (경비)</Label>
 
                   {/* 제경비 — 체크 + % 조정 */}
                   <div>
                     <button type="button" onClick={() => setIncludeInsurance(!includeInsurance)}
-                      className="w-full flex items-center gap-3 pressable text-left">
+                      className="w-full min-h-11 flex items-center gap-3 pressable text-left">
                       <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${includeInsurance ? "bg-primary border-primary" : "bg-card border-border"}`}>
                         {includeInsurance && <span className="text-white text-xs leading-none">✓</span>}
                       </span>
@@ -1663,14 +1613,14 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     </button>
                     {includeInsurance && (
                       <div className="ml-8 mt-1.5 flex items-center gap-2">
-                        <span className="text-[11px] text-muted-foreground">노무비 ×</span>
+                        <span className="text-2xs text-muted-foreground">노무비 ×</span>
                         <div className="relative w-20">
                           <BufferedNumberInput
                             value={eff.insuranceRateOfLabor ?? 0.05}
                             scale={100} maxDecimals={2} min={0} max={1} emptyValue="unset"
                             onValueChange={(n) => setPricingOverrides((po) => ({ ...po, insuranceRateOfLabor: n }))}
-                            className="h-9 text-right pr-6 text-sm tabular-nums rounded-lg" />
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">%</span>
+                            className="text-right pr-6 tabular-nums" />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">%</span>
                         </div>
                       </div>
                     )}
@@ -1679,25 +1629,26 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   {/* 숙박비 — 체크 + 박수 조정 (빈 값 = 작업일수 − 1 자동) */}
                   <div>
                     <button type="button" onClick={() => setIncludeLodging(!includeLodging)}
-                      className="w-full flex items-center gap-3 pressable text-left">
+                      className="w-full min-h-11 flex items-center gap-3 pressable text-left">
                       <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${includeLodging ? "bg-primary border-primary" : "bg-card border-border"}`}>
                         {includeLodging && <span className="text-white text-xs leading-none">✓</span>}
                       </span>
-                      <span className={`flex-1 text-sm ${includeLodging ? "text-foreground font-medium" : "text-muted-foreground"}`}>숙박비 (원거리 현장)</span>
-                      <span className="text-[11px] text-muted-foreground tabular-nums">1박 {(eff.lodgingCostPerPersonNight ?? 35000).toLocaleString("ko-KR")}원/인</span>
+                      <span className={`flex-1 text-sm ${includeLodging ? "text-foreground font-medium" : "text-muted-foreground"}`}>숙박비 (원거리 현장)
+                        <span className="block text-2xs font-normal text-muted-foreground tabular-nums">1박 {(eff.lodgingCostPerPersonNight ?? 35000).toLocaleString("ko-KR")}원/인</span>
+                      </span>
                     </button>
                     {includeLodging && (
                       <div className="ml-8 mt-1.5 flex items-center gap-2">
-                        <span className="text-[11px] text-muted-foreground">박수</span>
+                        <span className="text-2xs text-muted-foreground">박수</span>
                         <div className="relative w-24">
                           <Input type="number" inputMode="numeric"
                             value={lodgingNightsInput}
                             onChange={(e) => setLodgingNightsInput(e.target.value)}
                             placeholder={String(Math.max(0, Math.floor((parseFloat(workDaysValue) || 0) - 1)))}
-                            className="h-9 text-right pr-7 text-sm tabular-nums rounded-lg" />
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">박</span>
+                            className="text-right pr-7 tabular-nums" />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">박</span>
                         </div>
-                        <span className="text-[10px] text-muted-foreground">비워두면 작업일수 − 1</span>
+                        <span className="text-2xs text-muted-foreground">비워두면 작업일수 − 1</span>
                       </div>
                     )}
                   </div>
@@ -1705,7 +1656,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   {/* 팀 경비 — 체크 + 금액 조정 */}
                   <div>
                     <button type="button" onClick={() => setIncludeTeamExpense(!includeTeamExpense)}
-                      className="w-full flex items-center gap-3 pressable text-left">
+                      className="w-full min-h-11 flex items-center gap-3 pressable text-left">
                       <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 ${includeTeamExpense ? "bg-primary border-primary" : "bg-card border-border"}`}>
                         {includeTeamExpense && <span className="text-white text-xs leading-none">✓</span>}
                       </span>
@@ -1716,10 +1667,10 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                         <div className="relative w-32">
                           <BufferedNumberInput
                             value={eff.teamExpenseAmount ?? 150000}
-                            integer min={0} emptyValue="unset"
+                            integer grouping min={0} emptyValue="unset"
                             onValueChange={(n) => setPricingOverrides((po) => ({ ...po, teamExpenseAmount: n }))}
-                            className="h-9 text-right pr-6 text-sm tabular-nums rounded-lg" />
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">원</span>
+                            className="text-right pr-6 tabular-nums" />
+                          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">원</span>
                         </div>
                       </div>
                     )}
@@ -1730,7 +1681,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
 
             {/* STEP 9: 기타 비용 (구 step 8 위치) */}
             <Section icon={<Receipt size={18} />} title="기타 비용" step={8}>
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">크레인, 추가 자재, 절곡비, 잡비 등 직접 추가</p>
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">크레인, 추가 자재, 절곡비, 잡비 등 직접 추가</p>
               {extraCosts.length > 0 && (
                 <div className="space-y-2 mb-2">
                   {extraCosts.map((ec, i) => (
@@ -1739,8 +1690,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                         <Input
                           value={ec.name}
                           onChange={(e) => updateExtraCost(i, { name: e.target.value })}
-                          placeholder={ec.amount > 0 ? `비워 두면 '${UNNAMED_EXTRA_COST}'으로 들어가요` : "항목명 (예: 절곡비, 크레인 사용료)"}
-                          className="h-11 rounded-xl text-sm bg-card"
+                          placeholder={ec.amount > 0 ? `비워 두면 '${UNNAMED_EXTRA_COST}'으로 들어가요` : "항목명 (예: 절곡비)"}
+                          className="bg-card"
                         />
                         <div className="flex items-center gap-2">
                           <Input
@@ -1748,38 +1699,35 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                             value={ec.amount || ""}
                             onChange={(e) => updateExtraCost(i, { amount: parseInt(e.target.value) || 0 })}
                             placeholder="금액"
-                            className="h-11 rounded-xl tabular-nums flex-1 bg-card"
+                            className="tabular-nums flex-1 bg-card"
                           />
                           <span className="text-xs text-muted-foreground font-medium w-6">원</span>
                         </div>
                         {ec.amount < 0 ? (
-                          <p className="text-[11px] text-destructive">{NEGATIVE_EXTRA_COST}</p>
+                          <p className="text-2xs text-destructive">{NEGATIVE_EXTRA_COST}</p>
                         ) : ec.amount === 0 && ec.name.trim() !== "" && (
-                          <p className="text-[11px] text-amber-700">금액을 넣어야 견적에 들어가요</p>
+                          <p className="text-2xs text-amber-700">금액을 넣어야 견적에 들어가요</p>
                         )}
                       </div>
                       <button
                         type="button" onClick={() => removeExtraCost(i)}
-                        className="w-9 h-9 flex items-center justify-center rounded-full bg-background pressable shrink-0 mt-1"
+                        aria-label="이 비용 빼기"
+                        className={ICON_BUTTON}
                       >
-                        <X size={15} className="text-muted-foreground" />
+                        <X size={18} />
                       </button>
                     </div>
                   ))}
                 </div>
               )}
-              <Button
-                type="button" onClick={addExtraCost}
-                variant="outline"
-                className="w-full h-11 rounded-2xl text-sm font-semibold pressable border-dashed border-primary/40 text-primary"
-              >
-                <Plus size={16} className="mr-1" /> 항목 추가
+              <Button type="button" kind="sub" onClick={addExtraCost} className="w-full">
+                <Plus size={18} /> 항목 추가
               </Button>
             </Section>
 
             {/* Construction schedule — optional, 3 precisions: 없음 / 연월 / 연월일 */}
             <Section icon={<Calendar size={18} />} title="공사 일정">
-              <p className="text-[11px] text-muted-foreground -mt-1 mb-2">
+              <p className="text-2xs text-muted-foreground -mt-1 mb-2">
                 연월까지만, 연월일까지, 또는 안 넣기 중 선택
               </p>
               <div className="grid grid-cols-3 gap-1.5 mb-2">
@@ -1792,11 +1740,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                     key={opt.v}
                     type="button"
                     onClick={() => setSchedulePrecision(opt.v)}
-                    className={`pressable rounded-xl py-2.5 text-xs font-semibold border ${
-                      schedulePrecision === opt.v
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-card text-foreground border-border/60"
-                    }`}
+                    aria-pressed={schedulePrecision === opt.v}
+                  className={pick(schedulePrecision === opt.v)}
                   >
                     {opt.l}
                   </button>
@@ -1807,7 +1752,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   type="month"
                   value={constructionMonth}
                   onChange={(e) => setConstructionMonth(e.target.value)}
-                  className="h-12 rounded-xl text-base tabular-nums"
+                  className="tabular-nums"
                 />
               )}
               {schedulePrecision === "date" && (
@@ -1815,7 +1760,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                   type="date"
                   value={constructionDate}
                   onChange={(e) => setConstructionDate(e.target.value)}
-                  className="h-12 rounded-xl text-base tabular-nums"
+                  className="tabular-nums"
                 />
               )}
             </Section>
@@ -1864,7 +1809,7 @@ function Section({ icon, title, step, headerRight, children }: {
     <div className="bg-card rounded-2xl border border-border/60 p-4">
       <div className="flex items-center gap-2 mb-3">
         {step !== undefined && (
-          <span className="w-7 h-7 rounded-full bg-primary text-white text-[13px] font-bold flex items-center justify-center shrink-0">
+          <span className="w-7 h-7 rounded-full bg-primary text-white text-xs font-bold flex items-center justify-center shrink-0">
             {step}
           </span>
         )}
@@ -1925,10 +1870,10 @@ const PricingOverridesSection = memo(function PricingOverridesSection({
         <span className="text-primary"><Coins size={18} /></span>
         <div className="flex-1 text-left">
           <div className="text-sm font-semibold text-foreground">단가 임시 조정</div>
-          <div className="text-[10px] text-muted-foreground mt-0.5">이 견적에만 적용 · 단가 설정은 안 바뀜</div>
+          <div className="text-2xs text-muted-foreground mt-0.5">이 견적에만 적용 · 단가 설정은 안 바뀜</div>
         </div>
         {overrideCount > 0 && (
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 tabular-nums">
+          <span className="text-2xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 tabular-nums">
             {overrideCount}개 변경됨
           </span>
         )}
@@ -1941,7 +1886,7 @@ const PricingOverridesSection = memo(function PricingOverridesSection({
             <button
               type="button"
               onClick={clearAll}
-              className="text-[11px] text-muted-foreground underline pressable"
+              className={btn("sub", "w-full")}
             >
               모두 초기화 (단가 설정 기본값 사용)
             </button>
@@ -1963,21 +1908,20 @@ const PricingOverridesSection = memo(function PricingOverridesSection({
                   return (
                     <div key={f.key} className="flex items-center gap-2">
                       <Label className="flex-1 text-xs text-muted-foreground">{f.label}</Label>
-                      <div className="relative w-40 shrink-0">
+                      <div className="relative w-44 shrink-0">
                         <BufferedNumberInput
                           value={isOverridden ? overrideVal : null}
                           scale={f.pct ? 100 : 1}
                           maxDecimals={f.pct ? 2 : 0}
                           integer={!f.pct}
+                          grouping={!f.pct}
                           min={0}
                           emptyValue="unset"
                           onValueChange={(n) => setField(f.key, n)}
                           placeholder={`기본 ${displayDefault}`}
-                          className={`h-10 pr-9 text-right text-sm tabular-nums rounded-lg ${
-                            isOverridden ? "border-amber-300 bg-amber-50/40" : ""
-                          }`}
+                          className={`pr-8 text-right tabular-nums ${isOverridden ? "border-amber-400 bg-amber-50/40" : ""}`}
                         />
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">{f.unit}</span>
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-muted-foreground">{f.unit}</span>
                       </div>
                     </div>
                   );
@@ -2001,7 +1945,7 @@ function UnitInput({ unit, value, onChange }: { label?: string; unit: string; va
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="0"
-        className="h-14 text-xl font-bold text-center pr-10 rounded-2xl tabular-nums"
+        className="h-14 text-xl font-bold text-center pr-10 tabular-nums"
       />
       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium pointer-events-none">{unit}</span>
     </div>
@@ -2018,7 +1962,7 @@ function CollapseToggle({ open, onToggle }: { open: boolean; onToggle: () => voi
     <button
       type="button"
       onClick={onToggle}
-      className="text-[11px] font-medium text-muted-foreground hover:text-foreground pressable flex items-center gap-0.5 shrink-0"
+      className="min-h-11 -my-2 px-2 -mr-2 text-xs font-semibold text-primary-strong pressable flex items-center gap-0.5 shrink-0"
     >
       {open ? <><ChevronUp size={14} />접기</> : <>펼치기<ChevronDown size={14} /></>}
     </button>
@@ -2031,11 +1975,8 @@ const ChipBtn = memo(function ChipBtn({ active, onClick, label }: { active: bool
     <button
       type="button"
       onClick={onClick}
-      className={`pressable rounded-xl px-2 py-2.5 text-sm font-semibold border ${
-        active
-          ? "bg-primary text-primary-foreground border-primary"
-          : "bg-card text-foreground border-border/60"
-      }`}
+      aria-pressed={active}
+                  className={pick(active)}
     >
       {label}
     </button>
@@ -2054,7 +1995,7 @@ const ScopeRow = memo(function ScopeRow({ active, label, hint, onToggle }: { act
       <Checkbox checked={active} className="w-5 h-5 pointer-events-none mt-0.5" />
       <div className="text-left">
         <div className="text-sm font-medium text-foreground">{label}</div>
-        {hint && <div className="text-[10px] text-muted-foreground mt-0.5">{hint}</div>}
+        {hint && <div className="text-2xs text-muted-foreground mt-0.5">{hint}</div>}
       </div>
     </button>
   );
@@ -2072,12 +2013,12 @@ function EquipmentRow({
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center gap-3 px-3 py-2.5 pressable"
+        className="w-full flex items-center min-h-12 gap-3 px-3 py-2.5 pressable"
       >
         <Checkbox checked={active} className="w-5 h-5 pointer-events-none" />
         <span className="text-sm font-medium text-foreground flex-1 text-left">{label}</span>
         {unitPrice != null && unitPrice > 0 && (
-          <span className="text-[11px] text-muted-foreground tabular-nums">{unitPrice.toLocaleString("ko-KR")}원/일</span>
+          <span className="text-2xs text-muted-foreground tabular-nums">{unitPrice.toLocaleString("ko-KR")}원/일</span>
         )}
       </button>
       {active && (
@@ -2110,7 +2051,7 @@ function ScaffoldRow({
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center gap-3 px-3 py-2.5 pressable"
+        className="w-full flex items-center min-h-12 gap-3 px-3 py-2.5 pressable"
       >
         <Checkbox checked={active} className="w-5 h-5 pointer-events-none" />
         <span className="text-sm font-medium text-foreground flex-1 text-left">비계 / 발판</span>
@@ -2118,22 +2059,22 @@ function ScaffoldRow({
       {active && (
         <div className="px-3 pb-3 pt-1 space-y-2">
           <div>
-            <Label className="text-[10px] text-muted-foreground mb-1 block">사용 일수</Label>
+            <Label className="text-2xs text-muted-foreground mb-1 block">사용 일수</Label>
             <NumberStepper value={days} onChange={onDaysChange} min={0.5} max={60} step={0.5} unit="일" />
           </div>
           <div>
-            <Label className="text-[10px] text-muted-foreground mb-1 block">비계 면적 (벽면 면적 — 층수 × 둘레 등)</Label>
+            <Label className="text-2xs text-muted-foreground mb-1 block">비계 면적 (벽면 면적 — 층수 × 둘레 등)</Label>
             <div className="relative">
               <Input
                 type="number" inputMode="decimal"
                 value={area} onChange={(e) => onAreaChange(e.target.value)}
-                placeholder="0" className="h-12 text-center text-lg font-bold pr-10 rounded-2xl tabular-nums"
+                placeholder="0" className="text-center text-lg font-bold pr-10 tabular-nums"
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium pointer-events-none">㎡</span>
             </div>
           </div>
           {a > 0 && d > 0 && (
-            <p className="text-[11px] text-muted-foreground text-center tabular-nums">
+            <p className="text-2xs text-muted-foreground text-center tabular-nums">
               {a}㎡ × {d}일 × {pricePerSqmDay.toLocaleString("ko-KR")}원 = <span className="font-bold text-primary">{total.toLocaleString("ko-KR")}원</span>
             </p>
           )}

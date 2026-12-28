@@ -1,4 +1,5 @@
 "use client";
+import { ICON_BUTTON } from "@/lib/button-style";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 
@@ -24,7 +25,7 @@ export function AppHeader({ title, subtitle, showBack = true, beforeBack, rightS
           <button
             onClick={() => { if (beforeBack?.() ?? true) router.back(); }}
             aria-label="뒤로"
-            className="w-10 h-10 -ml-1 flex items-center justify-center rounded-full text-foreground active:bg-muted pressable"
+            className={`${ICON_BUTTON} -ml-1 text-foreground active:bg-muted`}
           >
             <ChevronLeft size={26} strokeWidth={2.4} />
           </button>
@@ -35,7 +36,7 @@ export function AppHeader({ title, subtitle, showBack = true, beforeBack, rightS
           <h1 className="text-base font-semibold text-foreground truncate leading-tight">{title}</h1>
           {subtitle && <p className="text-xs text-muted-foreground truncate leading-tight">{subtitle}</p>}
         </div>
-        {rightSlot ? <div className="shrink-0 pr-1">{rightSlot}</div> : <div className="w-10" />}
+        {rightSlot ? <div className="shrink-0 pr-1">{rightSlot}</div> : <div className="w-11" />}
       </div>
     </header>
   );

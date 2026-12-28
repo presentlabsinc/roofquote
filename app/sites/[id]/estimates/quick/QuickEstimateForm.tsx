@@ -4,6 +4,7 @@
  * 나머지는 설정 기본값으로 서버가 일반 견적과 같은 방식으로 만든다. 미리보기 숫자는 서버와 같은 계산.
  * 마지막에 쓴 평당가는 공사 유형별로 이 폰에 기억한다 (localStorage — 없거나 막혀 있어도 폼은 그대로 동작).
  */
+import { btn, pick } from "@/lib/button-style";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -147,13 +148,11 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
                   type="button"
                   onClick={() => pickType(t.value)}
                   aria-pressed={active}
-                  className={`pressable min-h-[76px] rounded-2xl border-2 px-1.5 py-2.5 flex flex-col items-center justify-center gap-0.5 ${
-                    active ? "border-primary bg-primary/5" : "border-border/60 bg-card"
-                  }`}
+                  className={pick(active, "min-h-24 flex-col gap-0.5 px-1 py-2.5")}
                 >
-                  <span className="text-xl leading-none">{t.icon}</span>
-                  <span className={`text-sm font-semibold leading-tight ${active ? "text-primary" : "text-foreground"}`}>{main}</span>
-                  {sub && <span className="text-[10px] text-muted-foreground leading-tight">({sub}</span>}
+                  <span className="grid place-items-center size-8 mb-0.5 rounded-lg bg-white text-xl leading-none">{t.icon}</span>
+                  <span>{main}</span>
+                  {sub && <span className="text-2xs font-medium opacity-85">({sub}</span>}
                 </button>
               );
             })}
@@ -165,24 +164,24 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
             <UnitInput unit="평" value={pyeongInput} onChange={handlePyeongChange} ariaLabel="시공 면적 (평)" />
             <UnitInput unit="㎡" value={sqmInput} onChange={handleSqmChange} ariaLabel="시공 면적 (㎡)" />
           </div>
-          <p className="text-[10px] text-muted-foreground mt-1.5">평 또는 ㎡ 어디든 입력하면 자동 변환</p>
+          <p className="text-2xs text-muted-foreground mt-1.5">평 또는 ㎡ 어디든 입력하면 자동 변환</p>
         </Section>
 
         <Section icon={<Coins size={18} />} title="평당가">
           <div className="relative">
             <BufferedNumberInput
               value={pyeongPrice}
-              integer
+              integer grouping
               min={0}
               emptyValue="unset"
               onValueChange={(n) => { setPyeongPrice(n ?? null); setPriceTouched(true); }}
               placeholder="0"
               aria-label="평당가 (원, 부가세 별도)"
-              className="h-14 text-xl font-bold text-center pl-12 pr-12 rounded-2xl tabular-nums"
+              className="h-14 text-xl font-bold text-center pl-14 pr-14 tabular-nums"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium pointer-events-none">원/평</span>
           </div>
-          <p className="text-[10px] text-muted-foreground mt-1.5">
+          <p className="text-2xs text-muted-foreground mt-1.5">
             부가세 별도 · 평당가 × 평수 = 공급가 · 마지막에 쓴 값을 공사 유형별로 기억
           </p>
         </Section>
@@ -195,9 +194,9 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
               {problem.suggestFullForm && (
                 <Link
                   href={`/sites/${siteId}/estimates/new`}
-                  className="pressable inline-flex items-center min-h-[44px] font-semibold underline underline-offset-2"
+                  className={btn("sub", "mt-2")}
                 >
-                  일반 견적으로 만들기 →
+                  일반 견적으로 만들기
                 </Link>
               )}
             </div>
@@ -209,7 +208,7 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
             <div className="flex items-center gap-2 mb-3">
               <Zap size={18} className="text-primary" />
               <h2 className="font-semibold text-foreground text-sm flex-1">미리보기</h2>
-              <span className="text-[11px] text-muted-foreground tabular-nums">{preview.pyeong}평 · 원가 항목 {preview.lineCount}개</span>
+              <span className="text-2xs text-muted-foreground tabular-nums">{preview.pyeong}평 · 원가 항목 {preview.lineCount}개</span>
             </div>
 
             {isLoss && pricing && (
@@ -239,19 +238,19 @@ export function QuickEstimateForm({ siteId, userId, settings }: Props) {
                   {preview.vatIncluded && <Row label="부가세 (10%)" value={`${fmt(pricing.vat)}원`} />}
                   <div className="flex justify-between items-center pt-2 mt-1 border-t border-border/40">
                     <span className="text-sm font-semibold text-foreground">
-                      최종 금액 <span className="text-[11px] font-medium text-muted-foreground ml-0.5">({vatLabel})</span>
+                      최종 금액 <span className="text-2xs font-medium text-muted-foreground ml-0.5">({vatLabel})</span>
                     </span>
                     <span className="text-base font-bold text-primary tabular-nums">{fmt(pricing.finalPrice)}원</span>
                   </div>
                 </>
               ) : (
-                <p className="text-[11px] text-muted-foreground pt-1">평당가를 넣으면 공급가·마진·최종 금액을 계산합니다</p>
+                <p className="text-2xs text-muted-foreground pt-1">평당가를 넣으면 공급가·마진·최종 금액을 계산합니다</p>
               )}
             </div>
           </div>
         )}
 
-        <p className="text-[11px] text-muted-foreground px-1 leading-relaxed">
+        <p className="text-2xs text-muted-foreground px-1 leading-relaxed">
           자재·공사 범위·인원 등 나머지는 설정 기본값으로 자동 계산합니다. 만든 뒤 견적 상세의 &apos;입력값 수정&apos;에서 바꿀 수 있어요.
         </p>
       </div>
@@ -295,7 +294,7 @@ function UnitInput({ unit, value, onChange, ariaLabel }: { unit: string; value: 
         onChange={(e) => onChange(e.target.value)}
         placeholder="0"
         aria-label={ariaLabel}
-        className="h-14 text-xl font-bold text-center pr-10 rounded-2xl tabular-nums"
+        className="h-14 text-xl font-bold text-center pr-10 tabular-nums"
       />
       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium pointer-events-none">{unit}</span>
     </div>
@@ -307,7 +306,7 @@ function Row({ label, value, note, danger }: { label: string; value: string; not
     <div className="flex justify-between items-baseline gap-3 text-sm">
       <span className={danger ? "text-red-600 font-semibold" : "text-muted-foreground"}>
         {label}
-        {note && <span className="block text-[10px] font-normal text-muted-foreground tabular-nums">{note}</span>}
+        {note && <span className="block text-2xs font-normal text-muted-foreground tabular-nums">{note}</span>}
       </span>
       <span className={`tabular-nums shrink-0 ${danger ? "text-red-600 font-semibold" : "text-foreground"}`}>{value}</span>
     </div>

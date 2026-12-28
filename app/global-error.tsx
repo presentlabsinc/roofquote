@@ -13,12 +13,12 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
           <div style={{ maxWidth: 360, width: "100%", textAlign: "center" }}>
             <p style={{ fontSize: 36, margin: "0 0 12px" }}>⚠️</p>
             <h1 style={{ fontSize: 18, margin: 0 }}>앱을 불러오지 못했어요</h1>
-            <p style={{ fontSize: 14, color: "#666", marginTop: 8 }}>잠시 후 다시 시도해 주세요.</p>
-            {error.digest && <p style={{ fontSize: 11, color: "#999", marginTop: 8 }}>오류 코드 {error.digest}</p>}
+            <p style={{ fontSize: 16, color: "#666", marginTop: 8 }}>잠시 후 다시 시도해 주세요.</p>
+            {error.digest && <p style={{ fontSize: 13, color: "#666", marginTop: 8 }}>오류 코드 {error.digest}</p>}
             <button
               type="button"
               onClick={() => retry()}
-              style={{ marginTop: 24, width: "100%", height: 48, border: 0, borderRadius: 16, background: "#2563eb", color: "#fff", fontSize: 14, fontWeight: 600 }}
+              style={{ marginTop: 24, width: "100%", height: 56, border: 0, borderRadius: 12, background: "#026fd7", color: "#fff", fontSize: 18, fontWeight: 700 }}
             >
               다시 시도
             </button>

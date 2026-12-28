@@ -1,4 +1,5 @@
 "use client";
+import { btn } from "@/lib/button-style";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -32,40 +33,38 @@ export function DeleteSiteButton({ siteId, estimateCount, sentCount }: { siteId:
     }
   }
 
+  if (!confirming) {
+    return (
+      <button type="button" onClick={() => setConfirming(true)} className={btn("danger", "w-full")}>
+        <Trash2 size={18} />현장 삭제
+      </button>
+    );
+  }
   return (
     <div className="bg-card rounded-2xl border border-destructive/20 p-4">
-      {confirming ? (
-        <div className="space-y-3">
-          <p className="text-sm font-medium text-destructive text-center">
-            이 현장을 삭제할까요? 되돌릴 수 없습니다.
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-destructive text-center">
+          이 현장을 삭제할까요? 되돌릴 수 없습니다.
+        </p>
+        {(estimateCount > 0) && (
+          <p className="text-2xs text-muted-foreground text-center">
+            견적 {estimateCount}건{sentCount > 0 ? ` (발송한 견적 ${sentCount}건 포함)` : ""}과 현장 사진도 함께 삭제됩니다.
           </p>
-          {(estimateCount > 0) && (
-            <p className="text-[11px] text-muted-foreground text-center">
-              견적 {estimateCount}건{sentCount > 0 ? ` (발송한 견적 ${sentCount}건 포함)` : ""}과 현장 사진도 함께 삭제됩니다.
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setConfirming(false)} disabled={deleting} className="flex-1 h-11 rounded-xl text-sm">
-              취소
-            </Button>
-            <Button
-              onClick={doDelete}
-              disabled={deleting}
-              className="flex-1 h-11 rounded-xl text-sm font-semibold bg-destructive text-white hover:bg-destructive/90"
-            >
-              {deleting ? "삭제 중..." : "예, 삭제"}
-            </Button>
-          </div>
+        )}
+        <div className="flex gap-2">
+          <Button kind="sub" onClick={() => setConfirming(false)} disabled={deleting} className="flex-1">
+            취소
+          </Button>
+          <Button
+            onClick={doDelete}
+            disabled={deleting}
+            kind="danger"
+            className="flex-1"
+          >
+            {deleting ? "삭제 중..." : "예, 삭제"}
+          </Button>
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setConfirming(true)}
-          className="w-full flex items-center justify-center gap-1.5 text-sm font-medium text-destructive/80 py-2 pressable"
-        >
-          <Trash2 size={15} /> 현장 삭제
-        </button>
-      )}
+      </div>
     </div>
   );
 }

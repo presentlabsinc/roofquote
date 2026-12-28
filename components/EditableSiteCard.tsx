@@ -1,4 +1,5 @@
 "use client";
+import { ICON_BUTTON } from "@/lib/button-style";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -77,7 +78,7 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
           <h2 className="font-semibold text-foreground text-sm">현장 정보 수정</h2>
           <button
             onClick={() => setEditing(false)}
-            className="text-muted-foreground hover:text-foreground pressable"
+            className={`${ICON_BUTTON} -my-2 -mr-2.5`}
             aria-label="취소"
           >
             <X size={18} />
@@ -85,23 +86,23 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
         </div>
         <div>
           <Label className="text-xs text-muted-foreground mb-1.5 block font-medium">고객명</Label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" className="h-12 text-base rounded-xl" />
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" />
         </div>
         <div>
           <Label className="text-xs text-muted-foreground mb-1.5 block font-medium">연락처</Label>
-          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" inputMode="tel" type="tel" className="h-12 text-base rounded-xl tabular-nums" />
+          <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="010-0000-0000" inputMode="tel" type="tel" className="tabular-nums" />
         </div>
         <div>
           <Label className="text-xs text-muted-foreground mb-1.5 block font-medium">현장 주소</Label>
-          <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="예: 경기도 수원시..." className="h-12 text-base rounded-xl" />
+          <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="예: 경기도 수원시..." />
         </div>
         <div>
           <Label className="text-xs text-muted-foreground mb-1.5 block font-medium">현장 메모</Label>
-          <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="현장 특이사항, 고객 요청 등" rows={3} className="text-base rounded-xl resize-none" />
+          <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="현장 특이사항, 고객 요청 등" rows={3} className="resize-none" />
         </div>
         <div className="flex gap-2 pt-1">
-          <Button variant="outline" onClick={() => setEditing(false)} disabled={saving} className="flex-1 h-12 rounded-xl">취소</Button>
-          <Button onClick={handleSave} disabled={saving} className="flex-1 h-12 rounded-xl font-semibold">
+          <Button kind="sub" onClick={() => setEditing(false)} disabled={saving} className="flex-1">취소</Button>
+          <Button onClick={handleSave} disabled={saving} className="flex-1">
             {saving ? "저장 중..." : "저장"}
           </Button>
         </div>
@@ -114,20 +115,20 @@ export function EditableSiteCard({ siteId, customerName, customerPhone, siteAddr
       {!clientView && (
         <button
           onClick={startEdit}
-          className="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-muted/60 text-muted-foreground hover:text-foreground pressable"
+          className={`${ICON_BUTTON} absolute top-3 right-3 bg-pick text-pick-foreground`}
           aria-label="현장 정보 수정"
         >
-          <Pencil size={15} />
+          <Pencil size={18} />
         </button>
       )}
-      <p className="text-xl font-bold text-foreground pr-10">{customerName}</p>
+      <p className="text-xl font-bold text-foreground pr-12">{customerName}</p>
       <div className="space-y-2 mt-3">
         <div className="flex items-start gap-2 text-sm">
           <MapPin size={15} className="text-muted-foreground mt-0.5 shrink-0" />
           <span className="text-foreground">{siteAddress}</span>
         </div>
         {customerPhone && (
-          <a href={`tel:${customerPhone}`} className="flex items-center gap-2 text-sm pressable rounded-lg -mx-1 px-1 py-0.5">
+          <a href={`tel:${customerPhone}`} className="flex items-center gap-2 text-sm pressable rounded-lg min-h-11 -my-1.5">
             <Phone size={15} className="text-primary" />
             <span className="text-primary font-semibold tabular-nums">{customerPhone}</span>
           </a>

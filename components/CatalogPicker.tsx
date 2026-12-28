@@ -1,4 +1,5 @@
 "use client";
+import { pick, ICON_BUTTON } from "@/lib/button-style";
 import { memo, useState, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { BufferedNumberInput } from "@/components/ui/buffered-number-input";
@@ -190,7 +191,7 @@ function CatalogPickerBase({
             autoNote={grp.value === "finishing" && finishingAutoHint ? "마감 방식에서 자동 계산 중" : undefined}
           >
             {grp.value === "finishing" && finishingAutoHint ? (
-              <p className="text-[10px] text-muted-foreground mt-2 bg-muted/40 rounded-lg px-2.5 py-2">
+              <p className="text-2xs text-muted-foreground mt-2 bg-muted/40 rounded-lg px-2.5 py-2">
                 {finishingAutoHint}
               </p>
             ) : null}
@@ -209,7 +210,7 @@ function CatalogPickerBase({
             ) : grp.value === "bending" ? (
               // 절곡 상세 — 아이템 목록 대신 "총 넓이(mm)" 입력 → 넓이 × 절곡단가.
               <div className="mt-3">
-                <p className="text-[11px] text-muted-foreground mb-1.5">
+                <p className="text-2xs text-muted-foreground mb-1.5">
                   사용할 절곡의 전개 넓이 총합 입력 (3m 본 기준, 더 긴 건 이어붙임)
                 </p>
                 <div className="flex items-center gap-2">
@@ -219,7 +220,7 @@ function CatalogPickerBase({
                       value={(m.detailWidthMm ?? m.simpleQty) ? String(m.detailWidthMm ?? m.simpleQty) : ""}
                       onChange={(e) => setMode(grp.value, { detailWidthMm: parseFloat(e.target.value) || 0 })}
                       placeholder="예: 700"
-                      className="h-12 text-right pr-10 font-semibold tabular-nums rounded-xl"
+                      className="text-right pr-10 font-semibold tabular-nums"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">mm</span>
                   </div>
@@ -241,7 +242,7 @@ function CatalogPickerBase({
                   return (
                     <div key={cat} className="space-y-1.5">
                       {showSubheaders && (
-                        <div className="text-[10px] font-semibold text-muted-foreground pt-1.5 first:pt-0">
+                        <div className="text-2xs font-semibold text-muted-foreground pt-1.5 first:pt-0">
                           {CATEGORY_LABELS[cat]}
                         </div>
                       )}
@@ -266,11 +267,11 @@ function CatalogPickerBase({
                 ))}
                 <Button
                   type="button"
-                  variant="outline"
+                  kind="sub"
                   onClick={() => addCustom(grp.categories[0])}
-                  className="w-full h-10 rounded-xl text-xs font-medium border-dashed border-primary/40 text-primary pressable mt-2"
+                  className="w-full mt-2"
                 >
-                  <Plus size={14} className="mr-1" /> 직접 추가
+                  <Plus size={18} />직접 추가
                 </Button>
               </div>
             )}
@@ -308,7 +309,7 @@ function CategoryCard({
     <div className={`bg-card rounded-2xl border overflow-hidden ${enabled ? "border-border/60" : "border-border/40 opacity-60"}`}>
       <div className="flex items-center gap-2 px-3 py-3">
         {/* 사용 여부 체크박스 */}
-        <button type="button" onClick={onToggleEnabled} aria-label="사용 여부" className="shrink-0 pressable">
+        <button type="button" onClick={onToggleEnabled} aria-label="사용 여부" className="size-11 -m-2.5 mr-0 grid place-items-center shrink-0 pressable">
           <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center ${
             enabled ? "bg-primary border-primary" : "bg-card border-border"
           }`}>
@@ -319,58 +320,37 @@ function CategoryCard({
         <button
           type="button"
           onClick={enabled ? onToggleOpen : onToggleEnabled}
-          className="flex-1 flex items-center gap-2 pressable text-left min-w-0"
+          className="flex-1 min-h-11 flex items-center gap-2 pressable text-left min-w-0"
         >
           <span className="text-xl">{icon}</span>
           <div className="flex-1 min-w-0">
             <div className={`text-sm font-semibold ${enabled ? "text-foreground" : "text-muted-foreground"}`}>{label}</div>
             {enabled && mode === "simple" && simpleCost > 0 && !open ? (
-              <div className="text-[11px] font-semibold text-primary tabular-nums">
+              <div className="text-2xs font-semibold text-primary tabular-nums">
                 예상 {simpleCost.toLocaleString("ko-KR")}원
               </div>
             ) : null}
-            {enabled && !open && simpleCost <= 0 && autoNote ? (
-              <div className="text-[11px] font-medium text-primary/80">{autoNote}</div>
+            {enabled && mode === "detailed" && !open ? <div className="text-2xs font-semibold text-primary-strong">상세로 계산</div> : null}
+            {enabled && mode === "simple" && !open && simpleCost <= 0 && autoNote ? (
+              <div className="text-2xs font-medium text-primary-strong">{autoNote}</div>
             ) : null}
           </div>
-          {enabled && (open ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />)}
+          {enabled && (open ? <ChevronUp size={20} className="text-muted-foreground" /> : <ChevronDown size={20} className="text-muted-foreground" />)}
         </button>
-        {/* 심플/상세 토글 — 사용 중일 때만 */}
-        {enabled && (
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`text-[11px] font-semibold tabular-nums w-7 text-right ${
-              mode === "detailed" ? "text-primary" : "text-muted-foreground"
-            }`}>
-              {mode === "detailed" ? "상세" : "심플"}
-            </span>
-            <ModeToggleSwitch detailed={mode === "detailed"} onChange={onToggleMode} />
-          </div>
-        )}
       </div>
       {enabled && open && (
-        <div className="px-3 pb-3 pt-1 border-t border-border/40">{children}</div>
+        <div className="px-3 pb-3 pt-3 border-t border-border/40">
+          <div className="grid grid-cols-2 gap-1.5">
+            {(["simple", "detailed"] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { if (mode !== m) onToggleMode(); }} className={pick(mode === m)}>
+                {m === "simple" ? "간단" : "상세"}
+              </button>
+            ))}
+          </div>
+          {children}
+        </div>
       )}
     </div>
-  );
-}
-
-/**
- * iOS-style switch for mode. OFF (left) = 심플; ON (right) = 상세.
- * The OFF state is muted but still visually clear that something is configured.
- */
-function ModeToggleSwitch({ detailed, onChange }: { detailed: boolean; onChange: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={detailed}
-      onClick={onChange}
-      className={`w-11 h-6 rounded-full flex items-center px-0.5 transition-colors pressable shrink-0 ${
-        detailed ? "bg-primary justify-end" : "bg-muted-foreground/30 justify-start"
-      }`}
-    >
-      <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
-    </button>
   );
 }
 
@@ -414,20 +394,17 @@ function SimpleModeBlock({
 
   return (
     <div className="space-y-2 mt-2">
-      <p className="text-[11px] text-muted-foreground">계산 방식 + 값 입력 → 비용 자동 계산</p>
+      <p className="text-2xs text-muted-foreground">계산 방식 + 값 입력 → 비용 자동 계산</p>
       {/* 4가지 계산 방식 모두 노출 — 절곡·마감재 기본값이 ㎡당이라 숨기면 되돌릴 수 없었다.
           방식을 바꾸면 값은 그 방식의 기본값으로 (3,000원/㎡ 가 3,000% 로 해석되던 문제). */}
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-2 gap-1.5">
         {(["perSqm", "percent", "perM", "total"] as SimpleType[]).map((t) => (
           <button
             key={t}
             type="button"
             onClick={() => { if (t !== simpleType) onChange({ simpleType: t, simpleValue: typeDefault(t), simpleQty: undefined }); }}
-            className={`pressable rounded-lg py-2 text-[10px] font-semibold border ${
-              simpleType === t
-                ? "bg-primary/10 text-primary border-primary/40"
-                : "bg-card text-muted-foreground border-border/60"
-            }`}
+            aria-pressed={simpleType === t}
+            className={pick(simpleType === t)}
           >
             {SIMPLE_TYPE_LABELS[t].label}
           </button>
@@ -436,7 +413,7 @@ function SimpleModeBlock({
 
       {/* Price / % / Total input */}
       <div>
-        <label className="text-[10px] text-muted-foreground mb-1 block">
+        <label className="text-2xs text-muted-foreground mb-1 block">
           {simpleType === "percent" ? "자재비 비율" : simpleType === "total" ? "총금액" : "단가"}
         </label>
         <div className="relative">
@@ -444,11 +421,12 @@ function SimpleModeBlock({
             value={simpleValue}
             scale={simpleType === "percent" ? 100 : 1}
             maxDecimals={simpleType === "percent" ? 2 : 0}
+            grouping={simpleType !== "percent"}
             min={0}
             emptyValue={0}
             onValueChange={(n) => onChange({ simpleValue: n ?? 0 })}
             placeholder="0"
-            className="h-12 text-right text-lg font-bold pr-16 rounded-xl tabular-nums"
+            className="text-right text-lg font-bold pr-16 tabular-nums"
           />
           <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium pointer-events-none">
             {SIMPLE_TYPE_LABELS[simpleType].suffix}
@@ -459,8 +437,8 @@ function SimpleModeBlock({
       {/* Quantity input for perSqm / perM */}
       {showQtyInput ? (
         <div>
-          <label className="text-[10px] text-muted-foreground mb-1 block">
-            {qtyLabel} <span className="text-muted-foreground/70">{fallbackHint}</span>
+          <label className="text-2xs text-muted-foreground mb-1 block">
+            {qtyLabel} <span className="text-muted-foreground">{fallbackHint}</span>
           </label>
           <div className="relative">
             <Input
@@ -472,7 +450,7 @@ function SimpleModeBlock({
                 onChange({ simpleQty: Number.isFinite(raw) ? raw : undefined });
               }}
               placeholder={fallbackQty > 0 ? String(fallbackQty) : "0"}
-              className="h-11 text-right text-base font-semibold pr-10 rounded-xl tabular-nums"
+              className="text-right font-semibold pr-10 tabular-nums"
             />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-medium pointer-events-none">
               {qtyUnit}
@@ -509,7 +487,7 @@ function CatalogRow({
     <div className={`rounded-xl p-2.5 ${isActive ? "bg-primary/5 border border-primary/20" : "bg-muted/30 border border-transparent"}`}>
       <div className="flex items-center justify-between gap-2 mb-2">
         <span className="text-sm font-medium text-foreground">{item.label}</span>
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-2xs text-muted-foreground">
           {item.lengthMm ? `${(item.lengthMm / 1000).toLocaleString("ko-KR")}m/${item.unit}` : `${item.unit}당`}
           {perM > 0 && <span className="text-primary font-semibold"> · m당 {perM.toLocaleString("ko-KR")}원</span>}
         </span>
@@ -520,7 +498,7 @@ function CatalogRow({
         min={0}
         max={9999}
         step={item.unit === "m" ? 0.5 : 1}
-        unit={item.unit}
+        unit={item.unit.replace(/\(.*/, "")}
       />
       <UnitPriceRow
         unitPrice={unitPrice}
@@ -555,7 +533,7 @@ function UnitPriceRow({ unitPrice, total, onChange, className = "", children }: 
           emptyValue={0}
           onValueChange={(n) => onChange(n ?? 0)}
           aria-label="단가 (원)"
-          className={`h-11 pr-7 text-right tabular-nums rounded-xl ${className}`}
+          className={`pr-7 text-right tabular-nums ${className}`}
         />
         <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground pointer-events-none">원</span>
       </div>
@@ -584,15 +562,15 @@ function CustomRow({
           value={selection.label}
           onChange={(e) => onUpdate({ label: e.target.value })}
           placeholder={selection.unitPrice > 0 ? `비워 두면 '${UNNAMED_CATALOG_ITEM}'로 들어가요` : "항목명"}
-          className="h-10 rounded-xl text-sm flex-1 bg-card"
+          className="flex-1 bg-card"
         />
         <button
           type="button"
           onClick={onRemove}
-          className="w-9 h-9 flex items-center justify-center rounded-full bg-card pressable shrink-0"
+          className={ICON_BUTTON}
           aria-label="삭제"
         >
-          <X size={14} className="text-muted-foreground" />
+          <X size={18} />
         </button>
       </div>
       <NumberStepper
@@ -611,7 +589,7 @@ function CustomRow({
         <Input
           value={selection.unit}
           onChange={(e) => onUpdate({ unit: e.target.value })}
-          className="w-14 h-11 text-center text-sm rounded-xl bg-card"
+          className="w-14 text-center bg-card"
           placeholder="단위"
           aria-label="단위"
         />

@@ -1,3 +1,4 @@
+import { btn } from "@/lib/button-style";
 import { requireUserAndSettings } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SettingsForm } from "./SettingsForm";
@@ -24,17 +25,17 @@ export default async function SettingsPage() {
       <div className="max-w-lg mx-auto px-4 pt-4">
         {/* Account strip — shows current user + logout. Tiny on purpose; this
             is settings-page chrome, not the main content. */}
-        <div className="flex items-center justify-between bg-card border border-border/60 rounded-2xl px-4 py-3 mb-3">
+        <div className="flex items-center justify-between gap-3 bg-card border border-border/60 rounded-2xl px-4 py-3 mb-3">
           <div className="min-w-0">
-            <p className="text-[11px] text-muted-foreground">로그인됨</p>
+            <p className="text-2xs text-muted-foreground">로그인됨</p>
             <p className="text-sm font-semibold text-foreground truncate">{user.email}</p>
           </div>
           <form action="/api/auth/logout" method="post">
             <button
               type="submit"
-              className="flex items-center gap-1 px-3 h-9 rounded-full bg-muted text-foreground text-xs font-semibold whitespace-nowrap pressable"
+              className={btn("sub", "px-3 whitespace-nowrap")}
             >
-              <LogOut size={13} />로그아웃
+              <LogOut size={16} />로그아웃
             </button>
           </form>
         </div>
