@@ -57,7 +57,7 @@ npm run dev
    - service_role 키 → `SUPABASE_SERVICE_ROLE_KEY` (서버 전용, 절대 노출 금지)
 4. **Connect 버튼 (상단) → ORMs → Prisma** 탭에서 `DATABASE_URL` / `DIRECT_URL` 복사
    - `[YOUR-PASSWORD]` 부분에 프로젝트 생성 시 정한 DB 비밀번호 치환
-5. **Authentication** — 로그인 방식: 카카오/구글 OAuth (Providers 에서 설정) + 이메일/비밀번호.
+5. **Authentication** — 로그인 방식: 지금은 이메일/비밀번호만. 카카오/구글 OAuth 는 Providers 에서 켠 뒤 `app/login/LoginForm.tsx` 의 `SOCIAL_LOGINS` 에 넣으면 단추가 나온다.
    베타 동안 회원가입은 닫혀 있음 — 계정은 Supabase 대시보드 (Authentication → Users) 에서 admin 이 직접 생성.
    모든 페이지·API 는 로그인 필수 (`proxy.ts` 가 미인증 페이지는 `/login`, `/api` 는 401). 각 페이지·라우트도 `requireUser()`(getClaims 서명 검증)로 스스로 확인.
 

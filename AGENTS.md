@@ -72,7 +72,7 @@ If the user asks for any of these, push back gently and confirm — they may hav
 Multi-tenant. Every page + API route requires a signed-in user; data is scoped by `userId` (the Supabase `auth.users.id` UUID stored as a string column).
 
 - **Provider**: `@supabase/ssr` for cookie-based session in App Router.
-- **Login methods**: Kakao OAuth, Google OAuth, email/password. Signup is closed during beta — admin creates accounts in the Supabase dashboard.
+- **Login methods**: email/password only for now (2026-12-28 사용자 결정 — 테스트 기간). Kakao·Google OAuth 코드는 그대로 있고 단추만 숨겼다: Supabase 에서 켠 **뒤에** `app/login/LoginForm.tsx` 의 `SOCIAL_LOGINS` 에 넣을 것 (꺼진 채 단추를 두면 누른 사람이 영어 오류 화면으로 간다). Signup is closed during beta — admin creates accounts in the Supabase dashboard.
 - **Files**:
   - `lib/supabase.ts` — `supabaseBrowser()` + `PHOTO_BUCKET` (browser-safe). `lib/supabase-server.ts` — `supabaseServer()` (async, cookies) + `supabaseAdmin()` (service role, server-only).
   - `lib/auth.ts` — `requireUser()`, `requireUserAndSettings()`, `getOrCreatePricingSettings()`.

@@ -23,7 +23,7 @@ export default function LoginPage() {
 
           <p className="text-[11px] text-muted-foreground text-center mt-6 leading-relaxed">
             초대받은 분만 쓸 수 있습니다.<br />
-            이 앱을 소개한 분에게 로그인할 카카오·구글 계정의 이메일을 알려 주세요.
+            계정이 없으면 이 앱을 소개한 분에게 이메일을 알려 주세요.
           </p>
         </div>
       </div>

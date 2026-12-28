@@ -11,11 +11,17 @@ import { safeNextPath } from "@/lib/safe-redirect";
 
 const noopSubscribe = () => () => {};
 
+type SocialLogin = "kakao" | "google";
 /**
- * Login form — three sign-in paths:
- *   1. Kakao OAuth (popular Korean login — single tap)
- *   2. Google OAuth (familiar fallback)
- *   3. Email + password (covers everyone else, used by admin-issued accounts)
+ * 화면에 보일 소셜 로그인 — 지금은 이메일만 쓴다 (2026-12-28 사용자 결정). Supabase 에서 꺼진 것을 단추로 두면 누른 사람이
+ * 영어 오류 화면으로 간다. Supabase 대시보드(Authentication → Providers)에서 켠 뒤에 여기에 넣을 것.
+ */
+const SOCIAL_LOGINS: readonly SocialLogin[] = [];
+
+/**
+ * Login form — sign-in paths:
+ *   1. Email + password (admin-issued accounts) — always shown
+ *   2. Kakao / Google OAuth — only the ones listed in SOCIAL_LOGINS
  *
  * "Next" query param is preserved so we land back where the user originally
  * tried to go after a successful sign-in (set by middleware).
@@ -48,9 +54,9 @@ export function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState<"kakao" | "google" | "email" | null>(null);
+  const [busy, setBusy] = useState<SocialLogin | "email" | null>(null);
 
-  async function handleOAuth(provider: "kakao" | "google") {
+  async function handleOAuth(provider: SocialLogin) {
     setBusy(provider);
     const supabase = supabaseBrowser();
     const { error } = await supabase.auth.signInWithOAuth({
@@ -120,7 +126,7 @@ export function LoginForm() {
       )}
 
       {/* Kakao — most prominent because it's the dominant Korean choice */}
-      <button
+      {SOCIAL_LOGINS.includes("kakao") && <button
         type="button"
         onClick={() => handleOAuth("kakao")}
         disabled={busy !== null}
@@ -132,9 +138,9 @@ export function LoginForm() {
           <span className="text-base">💬</span>
         )}
         카카오로 시작하기
-      </button>
+      </button>}
 
-      <button
+      {SOCIAL_LOGINS.includes("google") && <button
         type="button"
         onClick={() => handleOAuth("google")}
         disabled={busy !== null}
@@ -151,13 +157,13 @@ export function LoginForm() {
           </svg>
         )}
         구글로 시작하기
-      </button>
+      </button>}
 
-      <div className="flex items-center gap-2 py-1">
+      {SOCIAL_LOGINS.length > 0 && <div className="flex items-center gap-2 py-1">
         <div className="flex-1 h-px bg-border" />
         <span className="text-[11px] text-muted-foreground">또는 이메일</span>
         <div className="flex-1 h-px bg-border" />
-      </div>
+      </div>}
 
       <form onSubmit={handleEmail} noValidate className="space-y-2">
         <input
