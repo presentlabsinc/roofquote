@@ -11,6 +11,7 @@ import { cleanQty, distributeMarginForDisplay, type MarginDistributionRatios } f
 import { ApiError, apiFetch, jsonInit, toastError } from "@/lib/api-client";
 import { setClientView, useClientView } from "@/lib/client-view";
 import { MARGIN_RATE_RANGE } from "@/lib/messages";
+import { KEPT_LABEL } from "@/lib/price-basis";
 import { settlePriceToasts } from "@/lib/price-toast";
 import type { SentPdfEntry } from "@/lib/sent-pdf-path";
 import { useMountedRef } from "@/lib/use-mounted";
@@ -36,11 +37,6 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 function fmt(n: number) { return n.toLocaleString("ko-KR"); }
 function fmtKrw(n: number) { return fmt(n) + "원"; }
-
-/** 정한 기준 (marginMode) — 원가가 바뀌어도 이 값이 그대로 남는다 (lib/price-basis.ts). */
-const KEPT_LABEL: Record<string, string> = {
-  finalPrice: "최종 견적가", pyeong: "평당가", amount: "마진 금액", percent: "마진율",
-};
 
 export function EstimateDetail({
   estimate: initial,

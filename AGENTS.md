@@ -163,6 +163,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 공장 기본값 (유일한 출처) | [lib/defaults.ts](lib/defaults.ts) — `FACTORY_DEFAULTS` (신규 계정·설정 '앱 기본값'·옛 단가표 채우기 공용, 스키마 @default 와 테스트로 일치 검사) |
 | 견적 입력 검증·계산·스냅샷 | [lib/estimate-input.ts](lib/estimate-input.ts) — POST·replace 공용 (`assertMoneyFitsDb` = 금액 32비트 범위 → 400) |
 | 새 견적 기본값·자동값 (폼·번개 견적 공용) | [lib/estimate-defaults.ts](lib/estimate-defaults.ts) — 면적 자동값(`autoBasePerimeter` 등), `constructionTypeDefaults`, `NEW_ESTIMATE_DEFAULTS`, `EstimateFormPayload`(폼 제출 모양), `defaultEstimatePayload` |
+| 견적 입력 화면의 예상 금액 | [lib/form-total.ts](lib/form-total.ts) (순수 — `formTotal`, `formTotalChange`) · `app/sites/[id]/estimates/new/EstimateTotalBar.tsx` (아래 막대) — 'Edit mode' 의 '예상 금액' |
 | 견적 생성 공용 (번호·라인·합계·스냅샷) | [lib/estimate-create.ts](lib/estimate-create.ts) (server-only) — `createEstimate` — 일반 POST·번개 견적 공용 |
 | 정한 가격 유지 규칙 | [lib/price-basis.ts](lib/price-basis.ts) (순수) — `keepPrice`(라인 수정·입력값 수정 공용), `describeKeptPrice`(저장 뒤 안내), `priceBasisBody`(되돌리기) |
 | 화면 → API 요청·실패 안내 | [lib/api-client.ts](lib/api-client.ts) (`apiFetch`, `jsonInit`, `toastError`) · [lib/messages.ts](lib/messages.ts) (서버·화면 공용 문구, `koreanOr`) · [lib/settings-labels.ts](lib/settings-labels.ts) (설정 칸의 한국어 이름) · [lib/error-page.ts](lib/error-page.ts) (`apiError` — 새 탭·미리보기 틀로 바로 여는 API 의 오류는 한국어 화면, fetch 에는 JSON) — 아래 Convention notes |
@@ -183,7 +184,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | 설정 화면의 칸 목록 | [lib/setting-boxes.ts](lib/setting-boxes.ts) (순수) — `SETTING_BOXES`, `boxChanges`("N개 고침"·"N개 다름"), `isAppDefault`, `copyKeys` · 카드의 줄 정의도 여기 |
 | 설정 화면 | `app/settings/SettingsForm.tsx`(상태·저장·카드) + `PriceLists.tsx`(단가표 목록·저장 막대·시트) + `requests.ts`(보내기·끊긴 요청 가리기·떠 있는 화면) · `app/settings/start/`(내 단가표 만들기) · [lib/saved-at.ts](lib/saved-at.ts)(저장 시각 표기) |
 | 견적 폼 초안 자동 저장 | [lib/estimate-draft.ts](lib/estimate-draft.ts) (키·저장·만료·payload→초기값·자동 저장 규칙 `DraftAutosaver`, React 없음) · `app/sites/[id]/estimates/new/use-draft-autosave.ts` (디바운스·즉시 저장) · `EstimateFormWithDraft.tsx` (복원 배너) |
-| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) + `api-client.test.ts`(오류 문구 한국어) + `stale-screens.test.ts`(이름 없는 비용·겹친 사진 저장·먼저 열어 둔 설정 화면) + `leftover-fixes.test.ts`(겹친 현장·견적 번호·금액 한도 등) + `price-lists.test.ts`(단가표 만들기·쓰기·되돌리기·칸 목록 — 가짜 DB 가 실패한 트랜잭션을 되돌린다) + `lost-request.test.ts`(응답이 끊긴 요청 가리기) + `pdf-text.test.ts`(한자·이모지·결제 조건) — `npm test` (vitest, 502케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
+| 테스트 | `lib/__tests__/calculations.test.ts` + `presets.test.ts` + `hardening.test.ts`(9/28 보안·신뢰 회귀) + `estimate-draft.test.ts` + `pdf-render.test.ts`(저장소 폰트로 오프라인 PDF 렌더) + `sent-pdf*.test.ts`(발송 PDF 경로·버킷·라우트·공유 후 기록 — 가짜 Supabase/Prisma/fetch, `vi.mock("server-only")`) + `quick-estimate.test.ts`(번개 견적 기본 payload·공급가 합계·검증·면적 상한·저장 범위·생성 라우트) + `price-basis.test.ts`(정한 가격 유지·replace·라인 수정 라우트) + `company-login.test.ts`(회사명·로그인 거절) + `price-toast.test.ts`(가격 안내 토스트 정리) + `proxy.test.ts`(로그인이 풀린 뒤 열던 주소로 복귀) + `first-visit.test.ts`(새 계정 첫 접속 겹침) + `api-client.test.ts`(오류 문구 한국어) + `stale-screens.test.ts`(이름 없는 비용·겹친 사진 저장·먼저 열어 둔 설정 화면) + `leftover-fixes.test.ts`(겹친 현장·견적 번호·금액 한도 등) + `price-lists.test.ts`(단가표 만들기·쓰기·되돌리기·칸 목록 — 가짜 DB 가 실패한 트랜잭션을 되돌린다) + `lost-request.test.ts`(응답이 끊긴 요청 가리기) + `pdf-text.test.ts`(한자·이모지·결제 조건) + `form-total.test.ts`(입력 화면의 예상 금액 = 라우트가 저장하는 최종가) — `npm test` (vitest, 508케이스, `vitest.config.mts` = `@/` 별칭). CI: `.github/workflows/ci.yml` (tsc·test·lint) |
 | Estimate creation API | [app/api/sites/[id]/estimates/route.ts](app/api/sites/[id]/estimates/route.ts) (일반) · `estimates/quick/route.ts` (번개 견적) — 둘 다 `lib/estimate-create.ts` |
 | Estimate edit API (11 actions) | [app/api/estimates/[eid]/route.ts](app/api/estimates/[eid]/route.ts) — see "Estimate edit API" below |
 | PDF generation (inline / download) | [app/api/estimates/[eid]/pdf/route.ts](app/api/estimates/[eid]/pdf/route.ts) — `?download=1` for attachment, otherwise inline for iframe |
@@ -330,7 +331,7 @@ Widths per 부재 in settings (`bendingWidthRidge` 등), unit `bendingPricePerMm
 - 단열재(insulationTypes multi-select), PE폼(hasPeFoam, 기본 ON — 강판/바닥에 ㎡당 추가).
 
 **0원은 0원이다** (2026-12-25): 사용자가 0 으로 정한 강판·단열재는 0원 라인으로 넣는다 (줄을 빼면 빠진 걸 모른다). m당 단가 0 을 '㎡당 단가로 대신'하는 건 공장값이
-0(미정)인 템바뿐. **'자재비 %' 의 기준은 `buildLines().materialBase`** — 폼 미리보기(`previewMaterialBase`)도 저장과 같은 계산을 쓴다. 어림 공식을 따로 만들지 말 것.
+0(미정)인 템바뿐. **'자재비 %' 의 기준은 `buildLines().materialBase`** — 폼 미리보기(`formTotal().materialBase`)도 저장과 같은 계산을 쓴다. 어림 공식을 따로 만들지 말 것.
 
 **Loss rate** — `resolveEffectiveLossRate(lossRateMode, roofShape, manualRate)`:
 `PricingSettings.lossRateMode` = `"auto"` (지붕형태별 ROOF_SHAPE_FACTORS lossRate) | `"manual"`
@@ -665,6 +666,11 @@ All four are mutually derived: editing one updates the other three. The hero car
   제출·자동 저장 payload 도 같은 규칙 — 비운 배수로·물받이 칸은 자동값(`drainNum`·`roofGutterNum`), 직접 친 0 만 0.
 - **초기값 출처 ≠ 수정 모드 (2026-09-30):** 폼은 `initial ?? existing` (`src`) 에서 초기값을 읽고, 수정 모드(헤더·버튼·PATCH)는
   `existing` 만 본다. `initial` = 복원한 초안 (`EstimateFormInitial` = `estimateColumns` 모양). 새 값 칸을 추가하면 `src.x` 로 읽을 것.
+- **예상 금액 (2026-12-28 사용자 결정 '한 줄'):** 폼의 아래 막대가 저장될 최종가를 늘 보여 준다 (`EstimateTotalBar`, 이 폼은 `StickySubmit` 대신
+  이것을 쓴다). 계산은 `formTotal` — 새 견적은 `createEstimate`, 수정은 replace 의 `keepPrice` 와 같은 규칙이라 **서버 쪽 가격 규칙을 바꾸면
+  여기도 같이** (테스트가 라우트 저장값과 비교). 서버가 거절할 입력이면 금액 대신 '입력값을 확인해 주세요'. 새 견적은 방금 바꾼 것 때문에
+  달라진 금액을 5초, 수정은 저장된 견적과의 차이를 계속 보여 주고, 가격이 고정된 견적은 마진이 어떻게 바뀌는지 보여 준다.
+  원가 금액은 막대에 넣지 않는다.
 - **폼 초안 자동 저장 (2026-09-30, 백로그 4-①):** 폼이 제출하는 `payload`(`buildPayload()`) 그대로 localStorage 에 저장 —
   키 `roofquote:draft:v1:<userId>:<siteId>:<견적id|new>`. 입력이 멈추고 0.8초 뒤 + 앱 전환·탭 닫기·화면 이동 시 즉시.
   열기만 한 상태(처음 값 그대로)·서버 검증(`parseEstimateBody`)을 못 넘는 상태(유형·면적 없음 등)는 저장 안 함.

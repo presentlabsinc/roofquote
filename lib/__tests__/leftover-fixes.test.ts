@@ -6,7 +6,8 @@ import { Prisma, type PricingSettings } from "@prisma/client";
 import { calcFromFinalPrice, getMaterialPriceSqm, percentLine } from "../calculations";
 import { FACTORY_DEFAULTS } from "../defaults";
 import { defaultEstimatePayload } from "../estimate-defaults";
-import { computeEstimate, InputError, MONEY_TOO_LARGE_MESSAGE, parseEstimateBody, parseMarginRate, previewMaterialBase } from "../estimate-input";
+import { computeEstimate, InputError, MONEY_TOO_LARGE_MESSAGE, parseEstimateBody, parseMarginRate } from "../estimate-input";
+import { formTotal } from "../form-total";
 import { LOSS_RATE_RANGE, MARGIN_RATE_RANGE, TOO_MANY_PHOTOS } from "../messages";
 import { keepPrice, priceBasisBody } from "../price-basis";
 import { sanitizeSettingsData } from "../settings-input";
@@ -390,10 +391,10 @@ describe("계산", () => {
         const payload = { ...defaultEstimatePayload(settings, type, 145.46), ...over, catalogModes: { accessory: { enabled: true, mode: "simple", simpleType: "percent", simpleValue: 0.08 } } };
         const { lineItemDrafts } = computeEstimate(settings, parseEstimateBody(payload));
         const line = lineItemDrafts.find((l) => l.unit === "%")!;
-        expect(percentLine(previewMaterialBase(settings, payload), 0.08).total).toBe(line.total);
+        expect(percentLine(formTotal(settings, payload).materialBase, 0.08).total).toBe(line.total);
       }
     }
-    expect(previewMaterialBase(settings, { areaM2: 0 })).toBe(0); // 아직 면적이 없음
+    expect(formTotal(settings, { constructionType: "roof", areaM2: 0 }).materialBase).toBe(0); // 아직 면적이 없음
   });
 
   it("모든 자동 라인의 금액 = 수량 × 단가 ('원래대로'가 처음 금액으로 돌아간다)", () => {

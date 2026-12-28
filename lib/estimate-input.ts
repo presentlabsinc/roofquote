@@ -376,19 +376,6 @@ export function computeEstimate(settings: PricingSettings, input: EstimateInput)
   return { lineItemDrafts, effectiveLossRate, materialBase };
 }
 
-/**
- * 추가 자재 '자재비 %' 의 기준 금액 — 폼 미리보기용. 저장될 때와 같은 계산이라 화면의 '예상 N원'이 실제 라인과 같다
- * (어림 공식은 소모품·절곡·단열재가 빠져 실제보다 작았다). 아직 계산할 수 없는 입력이면 0 (= 표시 안 함).
- */
-export function previewMaterialBase(settings: PricingSettings, payload: unknown): number {
-  try {
-    return computeEstimate(settings, parseEstimateBody(payload)).materialBase;
-  } catch (e) {
-    if (e instanceof InputError) return 0;
-    throw e;
-  }
-}
-
 // ─── 저장 가능한 금액 범위 ───────────────────────────────────────────────
 /** 금액 컬럼(견적 합계·라인 단가/금액)은 Postgres integer (32비트) — 넘으면 저장이 500 으로 깨진다. */
 export const DB_INT_MIN = -2_147_483_648;

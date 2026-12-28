@@ -83,9 +83,9 @@ import { isClientViewOn } from "@/lib/client-view";
 import { describeKeptPrice, priceBasisBody } from "@/lib/price-basis";
 import { PRICE_TOAST, trackPriceChange } from "@/lib/price-toast";
 import { applyCatalogPrices, DEFAULT_CATALOG, type CatalogSelection, type GroupModesMap } from "@/lib/catalog";
-import { StickySubmit } from "@/app/sites/new/NewSiteForm";
+import { EstimateTotalBar } from "./EstimateTotalBar";
 import type { EstimateFormInitial } from "@/lib/estimate-draft";
-import { previewMaterialBase } from "@/lib/estimate-input";
+import { formTotal } from "@/lib/form-total";
 import { newRequestId } from "@/lib/request-id";
 import { useMountedRef } from "@/lib/use-mounted";
 import { useDraftAutosave, type DraftTarget } from "./use-draft-autosave";
@@ -631,7 +631,8 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
     };
   }
   const payload = buildPayload();
-  const materialTotalPreview = previewMaterialBase(settings, payload);
+  // 저장될 최종가와 같은 계산 — 아래 막대의 예상 금액과 추가 자재 '자재비 %' 미리보기가 같이 쓴다.
+  const total = formTotal(settings, payload, existing);
   const { markSubmitted, submitting } = useDraftAutosave(draft, payload);
 
   async function handleCreate() {
@@ -1471,7 +1472,7 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
                 defaults={(settings.catalogDefaults as GroupModesMap | null) ?? undefined}
                 areaM2={parseFloat(sqmInput) || 0}
                 gutterLengthM={effectiveGutterM}
-                materialTotalEstimate={materialTotalPreview}
+                materialTotalEstimate={total.materialBase}
                 bendingUnitPrice={eff.bendingPricePerMmPer3m ?? 36}
                 constructionType={constructionType}
                 finishingAutoHint={constructionType === "steelWaterproof"
@@ -1776,13 +1777,15 @@ export function NewEstimateForm({ siteId, settings, existing, initial, draft }: 
         )}
       </div>
 
-      <StickySubmit
+      <EstimateTotalBar
+        total={total}
+        saved={existing}
         onClick={handleCreate}
         disabled={saving}
         label={
           saving
-            ? (isEditing ? "저장 중..." : "계산 중...")
-            : (isEditing ? "수정 저장" : "견적 계산하기")
+            ? (isEditing ? "저장 중..." : "만드는 중...")
+            : (isEditing ? "수정 저장" : "견적 만들기")
         }
       />
       <CompanyInfoDialog

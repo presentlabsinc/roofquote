@@ -15,6 +15,11 @@ import { calcFromFinalPrice, calcFromSupplyPrice, calcTotals, sqmToPyeong } from
 
 export type MarginMode = "percent" | "amount" | "finalPrice" | "pyeong";
 
+/** 정한 기준의 화면 이름 — "평당가 고정" 처럼 쓴다 (견적 상세·견적 입력의 아래 막대). */
+export const KEPT_LABEL: Record<string, string> = {
+  finalPrice: "최종 견적가", pyeong: "평당가", amount: "마진 금액", percent: "마진율",
+};
+
 /** 기준을 읽어 올 견적 (저장돼 있던 값). */
 export interface PriceBasis {
   marginMode: string;
