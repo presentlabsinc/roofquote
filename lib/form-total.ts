@@ -55,10 +55,13 @@ export function formTotalLabel(t: FormPrice): string {
 
 const percent = (rate: number) => `${Math.round(rate * 1000) / 10}%`;
 
+/** 이보다 작은 차이는 알리지 않는다 — 옛 견적을 열기만 해도 "3원 줄었어요"가 떴다 (2026-12-28). 금액 자체는 그대로 보인다. */
+const MIN_CHANGE = 100;
+
 /** 전과 달라진 것 한 줄. 가격이 바뀌었으면 그 차이, 가격이 고정이라 마진만 바뀌었으면 마진. 같으면 null. */
 export function formTotalChange(before: FormPrice, now: FormPrice): { text: string; worse: boolean } | null {
   const diff = now.finalPrice - before.finalPrice;
-  if (diff !== 0) {
+  if (Math.abs(diff) >= MIN_CHANGE) {
     return { text: `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff).toLocaleString("ko-KR")}원 ${diff > 0 ? "늘었어요" : "줄었어요"}`, worse: false };
   }
   if (percent(before.marginRate) === percent(now.marginRate)) return null;

@@ -125,4 +125,10 @@ describe("아래 막대의 글", () => {
     expect(formTotalChange(price({ marginRate: 0.02 }), price({ marginRate: -0.05 }))).toEqual({ text: "마진 2% → -5%", worse: true });
     expect(formTotalChange(price({}), price({ marginRate: 0.3001 }))).toBeNull();
   });
+
+  it("100원 미만 차이는 알리지 않는다", () => {
+    for (const d of [-99, -3, 3, 99]) expect(formTotalChange(price({}), price({ finalPrice: 10_000_000 + d }))).toBeNull();
+    expect(formTotalChange(price({}), price({ finalPrice: 9_999_900 }))?.text).toBe("▼ 100원 줄었어요");
+    expect(formTotalChange(price({ marginRate: 0.3 }), price({ finalPrice: 10_000_003, marginRate: 0.25 }))?.text).toBe("마진 30% → 25%");
+  });
 });
