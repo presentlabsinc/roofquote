@@ -2,14 +2,15 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { BottomNav } from "@/components/BottomNav";
+import { APP_NAME } from "@/lib/app-name";
 
 export const metadata: Metadata = {
-  title: "지붕견적 — RoofQuote",
-  description: "현장에서 바로 쓰는 지붕공사 견적 도구",
-  applicationName: "지붕견적",
+  title: APP_NAME,
+  description: "지붕공사 견적",
+  applicationName: APP_NAME,
   appleWebApp: {
     capable: true,
-    title: "지붕견적",
+    title: APP_NAME,
     statusBarStyle: "default",
   },
   formatDetection: {

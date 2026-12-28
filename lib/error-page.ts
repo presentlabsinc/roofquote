@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { APP_NAME } from "@/lib/app-name";
 
 /**
  * PDF 처럼 주소로 바로 여는 API 의 오류 응답 — 새 탭·미리보기 틀에는 읽을 수 있는 한국어 화면, fetch 에는 JSON.
@@ -11,7 +12,7 @@ export function apiError(req: Request, message: string, status: number, { login 
   if (!opensAsPage) return NextResponse.json({ error: message }, { status });
   const link = login ? `<a href="/login?next=${encodeURIComponent(returnPath(req))}" target="_top">로그인</a>` : "";
   return new NextResponse(
-    `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>지붕견적</title>
+    `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${APP_NAME}</title>
 <style>body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;box-sizing:border-box;font-family:Pretendard,system-ui,sans-serif;font-size:16px;line-height:1.5;text-align:center;word-break:keep-all;color:#1e2530;background:#fff}p{margin:0}a{padding:12px 28px;border-radius:16px;background:#1e2530;color:#fff;font-weight:600;text-decoration:none}</style>
 </head><body><p>${message}</p>${link}</body></html>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },

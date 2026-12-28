@@ -2,7 +2,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ExternalLink, Mail, Loader2 } from "lucide-react";
+import { ExternalLink, Loader2 } from "lucide-react";
 import { koreanOr } from "@/lib/messages";
 import { supabaseBrowser } from "@/lib/supabase";
 import { isKakaoInApp, openInExternalBrowser } from "@/lib/kakao-inapp";
@@ -100,9 +100,9 @@ export function LoginForm() {
   return (
     <div className="space-y-3">
       {inKakao && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-          <p className="text-sm font-bold text-amber-900">크롬이나 사파리에서 열어 주세요</p>
-          <p className="text-xs text-amber-800 mt-1 leading-relaxed">
+        <div className="rounded-2xl bg-card p-4 break-keep">
+          <p className="text-base font-bold text-foreground">크롬이나 사파리에서 열어 주세요</p>
+          <p className="text-sm font-medium text-foreground mt-1 leading-relaxed">
             카카오톡 안에서는 견적서 PDF를 보낼 수 없습니다. 로그인하기 전에 옮기면 한 번만 로그인하면 됩니다.
           </p>
           <button
@@ -112,16 +112,16 @@ export function LoginForm() {
           >
             <ExternalLink size={16} /> 크롬·사파리로 열기
           </button>
-          <p className="text-[11px] text-amber-800/80 mt-2 text-center">
+          <p className="text-xs font-medium text-foreground mt-2.5 text-center leading-relaxed">
             안 열리면 화면의 메뉴(⋮ 또는 공유)에서 &lsquo;다른 브라우저로 열기&rsquo;를 눌러 주세요
           </p>
         </div>
       )}
 
       {refused && (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4">
-          <p className="text-sm font-bold text-red-800">{LOGIN_ERROR_TEXT[refused].title}</p>
-          <p className="text-xs text-red-700 mt-1 leading-relaxed">{LOGIN_ERROR_TEXT[refused].detail}</p>
+        <div role="alert" className="rounded-2xl bg-card p-4 break-keep">
+          <p className="text-base font-bold text-red-700">{LOGIN_ERROR_TEXT[refused].title}</p>
+          <p className="text-sm font-medium text-foreground mt-1 leading-relaxed">{LOGIN_ERROR_TEXT[refused].detail}</p>
         </div>
       )}
 
@@ -160,9 +160,9 @@ export function LoginForm() {
       </button>}
 
       {SOCIAL_LOGINS.length > 0 && <div className="flex items-center gap-2 py-1">
-        <div className="flex-1 h-px bg-border" />
-        <span className="text-[11px] text-muted-foreground">또는 이메일</span>
-        <div className="flex-1 h-px bg-border" />
+        <div className="flex-1 h-px bg-white/40" />
+        <span className="text-xs font-semibold text-white">또는 이메일</span>
+        <div className="flex-1 h-px bg-white/40" />
       </div>}
 
       <form onSubmit={handleEmail} noValidate className="space-y-2">
@@ -173,7 +173,7 @@ export function LoginForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="이메일"
-          className="w-full h-12 rounded-2xl border border-border px-4 text-base bg-card focus:outline-none focus:border-primary"
+          className="w-full h-12 rounded-2xl px-4 text-base font-medium bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-white/50"
           disabled={busy !== null}
         />
         <input
@@ -182,16 +182,16 @@ export function LoginForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="비밀번호"
-          className="w-full h-12 rounded-2xl border border-border px-4 text-base bg-card focus:outline-none focus:border-primary"
+          className="w-full h-12 rounded-2xl px-4 text-base font-medium bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-3 focus:ring-white/50"
           disabled={busy !== null}
         />
         <button
           type="submit"
           disabled={busy !== null}
-          className="w-full h-12 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 pressable disabled:opacity-50"
+          className="w-full h-12 rounded-2xl bg-[#0b2447] text-white font-bold text-base flex items-center justify-center gap-2 pressable disabled:opacity-50"
         >
-          {busy === "email" ? <Loader2 size={18} className="animate-spin" /> : <Mail size={16} />}
-          이메일로 로그인
+          {busy === "email" && <Loader2 size={18} className="animate-spin" />}
+          로그인
         </button>
       </form>
     </div>

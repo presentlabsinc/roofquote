@@ -65,7 +65,7 @@ If the user asks for any of these, push back gently and confirm — they may hav
 - Supabase Storage for photos (`site-photos` bucket, uploaded via service-role key)
 - `@react-pdf/renderer` for customer PDFs
 - Pretendard font (Korean app standard), loaded via `<link>` in `app/layout.tsx`
-- PWA manifest at `app/manifest.ts` (proxy matcher 에서 제외 — 쿠키 없이 받아야 설치 가능), icons `public/icon.svg` + `icon-192/512.png` + `apple-touch-icon.png`
+- PWA manifest at `app/manifest.ts` (proxy matcher 에서 제외 — 쿠키 없이 받아야 설치 가능), icons `public/icon.svg` + `icon-192/512.png` + `apple-touch-icon.png` 임시 로고(강판 지붕, 2026-12-28) — 로그인 화면(바탕 전체 파랑)은 바탕을 뺀 `logo-mark.svg`. 바꿀 땐 `icon.svg`·`logo-mark.svg`·PNG 3개·`app/favicon.ico` 를 같이 (PNG 는 모서리까지 꽉 찬 불투명)
 
 ## Authentication (Supabase Auth)
 
@@ -195,6 +195,7 @@ These are real constraints. Violating them silently corrupts past quotes — a u
 | Main mobile UI screens | `app/{page,settings,sites/...}/*.tsx` |
 | Shared chrome | `components/AppHeader.tsx`, `components/BottomNav.tsx` |
 | Reusable widgets | `components/CatalogPicker.tsx`, `components/ui/number-stepper.tsx` |
+| 앱 이름 (임시 — 정식 이름 미정) | [lib/app-name.ts](lib/app-name.ts) — `APP_NAME` 하나로 로그인 화면·탭 제목·홈 화면 이름·오류 화면을 정한다. 화면에 이름을 직접 쓰지 말 것 |
 | PDF document component | [components/EstimatePDF.tsx](components/EstimatePDF.tsx) — `EstimatePDFDoc`, helpers: `buildWorkTitle`, `scopeOneLine`, `materialLabel`, `customerName`(내부 표기 제거), `formatDateKST` |
 | PWA shell | `app/layout.tsx`, `app/manifest.ts`, `app/globals.css` |
 

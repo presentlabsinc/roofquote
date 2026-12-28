@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="66 108 384 300">
+  <!-- 임시 로고(icon.svg)에서 바탕을 뺀 그림 — 파란 바탕에 올려 쓴다 -->
+  <g stroke-width="11.8" stroke-linejoin="round">
+    <path d="M77.6 246.9L246.2 122.1V269.1L77.6 393.9Z" fill="#fff" stroke="#fff"/>
+    <path d="M277.6 130.8L316.8 159.8V306.8L277.6 277.8ZM338.3 175.8L377.5 204.8V351.8L338.3 322.8ZM399.1 220.8L438.3 249.8V396.8L399.1 367.8Z" fill="#a9d2ff" stroke="#a9d2ff"/>
+  </g>
+</svg>

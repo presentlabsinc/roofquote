@@ -1,4 +1,5 @@
 "use client"; // Error boundaries must be Client Components
+import { APP_NAME } from "@/lib/app-name";
 
 /**
  * 루트 레이아웃까지 실패했을 때의 최후 화면 — 자체 <html>/<body>, 전역 CSS 없음 (인라인 스타일).
@@ -7,7 +8,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
   return (
     <html lang="ko">
       <body style={{ margin: 0, fontFamily: "system-ui, -apple-system, sans-serif", background: "#f7f8fa", color: "#1a1a1a" }}>
-        <title>오류 — 지붕견적</title>
+        <title>{`오류 — ${APP_NAME}`}</title>
         <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
           <div style={{ maxWidth: 360, width: "100%", textAlign: "center" }}>
             <p style={{ fontSize: 36, margin: "0 0 12px" }}>⚠️</p>

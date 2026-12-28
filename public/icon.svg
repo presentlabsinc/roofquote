@@ -1,24 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#3b82f6"/>
-      <stop offset="100%" stop-color="#1d4ed8"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g fill="none" stroke="#fff" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
-    <!-- Roof triangle -->
-    <path d="M96 232 L256 112 L416 232" />
-    <!-- House walls -->
-    <path d="M136 232 L136 400 L376 400 L376 232" />
-    <!-- Door -->
-    <path d="M224 400 L224 304 L288 304 L288 400" />
-  </g>
-  <!-- Color steel sheet pattern hint on roof -->
-  <g stroke="#fff" stroke-width="6" stroke-linecap="round" opacity="0.55">
-    <line x1="172" y1="200" x2="200" y2="178"/>
-    <line x1="220" y1="170" x2="248" y2="148"/>
-    <line x1="268" y1="170" x2="296" y2="192"/>
-    <line x1="316" y1="200" x2="344" y2="222"/>
+  <!-- 임시 로고 (2026-12-28): 왼쪽은 넓은 지붕면, 오른쪽은 강판을 이어 붙인 면. 파랑 = 앱의 primary -->
+  <rect width="512" height="512" rx="112" fill="#026fd7"/>
+  <g stroke-width="11.8" stroke-linejoin="round">
+    <path d="M77.6 246.9L246.2 122.1V269.1L77.6 393.9Z" fill="#fff" stroke="#fff"/>
+    <path d="M277.6 130.8L316.8 159.8V306.8L277.6 277.8ZM338.3 175.8L377.5 204.8V351.8L338.3 322.8ZM399.1 220.8L438.3 249.8V396.8L399.1 367.8Z" fill="#a9d2ff" stroke="#a9d2ff"/>
   </g>
 </svg>

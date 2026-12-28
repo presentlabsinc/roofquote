@@ -1,30 +1,30 @@
 import { Suspense } from "react";
+import type { Viewport } from "next";
 import { LoginForm } from "./LoginForm";
+import { APP_NAME } from "@/lib/app-name";
 
 export const dynamic = "force-dynamic";
 
+// 폰 위쪽 상태 표시줄까지 파랗게 (앱의 primary)
+export const viewport: Viewport = { themeColor: "#026fd7" };
+
 export default function LoginPage() {
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <div className="flex-1 flex flex-col items-center justify-center px-6 py-12">
+    // -mb-32: 레이아웃이 하단 메뉴 자리로 비워 두는 여백 — 이 화면엔 메뉴가 없다.
+    <div className="min-h-dvh -mb-32 flex flex-col text-primary-foreground">
+      <div aria-hidden className="fixed inset-0 bg-primary" />
+      <div className="relative flex-1 flex flex-col items-center justify-center px-6 py-10">
         <div className="w-full max-w-sm">
           {/* App logo + name */}
-          <div className="flex flex-col items-center mb-8">
-            <div className="w-16 h-16 rounded-2xl bg-primary text-primary-foreground grid place-items-center text-2xl font-black mb-3">
-              지
-            </div>
-            <h1 className="text-xl font-bold text-foreground">지붕견적</h1>
-            <p className="text-xs text-muted-foreground mt-1">현장에서 바로 쓰는 지붕공사 견적</p>
+          <div className="flex flex-col items-center mb-10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo-mark.svg" alt="" width={192} height={150} className="mb-6" />
+            <h1 className="text-4xl font-extrabold">{APP_NAME}</h1>
           </div>
 
-          <Suspense fallback={<div className="text-sm text-muted-foreground text-center">로딩중…</div>}>
+          <Suspense fallback={<div className="text-sm font-medium text-center">로딩중…</div>}>
             <LoginForm />
           </Suspense>
-
-          <p className="text-[11px] text-muted-foreground text-center mt-6 leading-relaxed">
-            초대받은 분만 쓸 수 있습니다.<br />
-            계정이 없으면 이 앱을 소개한 분에게 이메일을 알려 주세요.
-          </p>
         </div>
       </div>
     </div>
