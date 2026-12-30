@@ -3,7 +3,7 @@
  * 외부 네트워크를 막은 채 렌더해서, 폰트를 CDN 에서 받던 예전 구조로 돌아가면 이 테스트가 깨진다.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement, type ComponentProps } from "react";
+import { cloneElement, createElement, isValidElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { EstimatePDFDoc } from "../../components/EstimatePDF";
 
@@ -72,4 +72,68 @@ describe("고객 PDF — 저장소 폰트로 오프라인 렌더", () => {
       expect(httpCalls).toEqual([]);
     }, 60_000);
   }
+});
+
+/**
+ * 쪽 경계에 걸린 칸이 갈라지지 않는지 (2026-12-30) — 계약금·잔금 칸이 반으로 잘리고, '최종 견적 금액' 글자와
+ * 금액이 다른 쪽에 찍혔다. 나란히 놓인 칸(row)의 수가 그린 뒤에도 그대로면 어느 칸도 두 쪽에 걸치지 않은 것이다.
+ */
+type LayoutNode = { type: string; style?: { flexDirection?: string }; lines?: { string: string }[]; children?: LayoutNode[] };
+type HostProps = { style?: unknown; children?: ReactNode };
+
+const elementChildren = (el: ReactElement<HostProps>): ReactElement<HostProps>[] =>
+  [el.props.children].flat(9).filter((c): c is ReactElement<HostProps> => isValidElement(c));
+const isRowStyle = (style: unknown) =>
+  (Object.assign({}, ...[style].flat(9).filter(Boolean)) as { flexDirection?: string }).flexDirection === "row";
+const countRows = (el: ReactElement<HostProps>): number =>
+  (el.type === "VIEW" && isRowStyle(el.props.style) ? 1 : 0) + elementChildren(el).reduce((n, c) => n + countRows(c), 0);
+const drawnRows = (n: LayoutNode): number =>
+  (n.type === "VIEW" && n.style?.flexDirection === "row" ? 1 : 0) + (n.children ?? []).reduce((s, c) => s + drawnRows(c), 0);
+const textOf = (n: LayoutNode): string => [...(n.lines ?? []).map((l) => l.string), ...(n.children ?? []).map(textOf)].join(" ");
+
+async function pagesOf(over: object) {
+  let pages: LayoutNode[] = [];
+  const doc = EstimatePDFDoc({
+    estimate: { ...estimate, ...over } as Props["estimate"], scopeFlags, detailLevel: "detailed",
+    marginRatios: { material: 0.5, labor: 0.25, profit: 0.25 }, sealImage: null,
+  }) as ReactElement<HostProps & { onRender?: (p: unknown) => void }>;
+  const onRender = (p: unknown) => { pages = (p as { _INTERNAL__LAYOUT__DATA_: { children: LayoutNode[] } })._INTERNAL__LAYOUT__DATA_.children; };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 위와 같음
+  await renderToBuffer(cloneElement(doc, { onRender }) as any);
+  return { pages, rows: countRows(doc) };
+}
+
+describe("고객 PDF — 두 쪽으로 넘어가도 칸이 갈라지지 않는다", () => {
+  const materials = (count: number, name: string) => [
+    ...Array.from({ length: count }, (_, i) => line(i, `${name} ${i + 1}`, "material", 10, "개", 30000)),
+    line(90, "기공 인건비", "labor", 6, "품", 250000),
+  ];
+  const LONG = "옥상 난간 안쪽 벽면 보강용 아연도금 각관과 코너 마감 자재 일체 (현장 맞춤 제작 포함)";
+
+  for (const [label, name, from, to] of [["짧은 이름", "자재", 14, 30], ["여러 줄 이름", LONG, 9, 24]] as const) {
+    it(`${label} — 자재 ${from}~${to}줄`, async () => {
+      let spilled = 0;
+      for (let count = from; count <= to; count++) {
+        const { pages, rows } = await pagesOf({ lineItems: materials(count, name) });
+        if (pages.length > 1) spilled++;
+        expect(rows).toBeGreaterThan(count);
+        expect({ count, rows: pages.reduce((n, p) => n + drawnRows(p), 0) }).toEqual({ count, rows });
+        // 입금계좌는 계약금·잔금 칸과 같은 쪽에
+        const pageWith = (t: string) => pages.map((p, i) => (textOf(p).includes(t) ? i : -1)).filter((i) => i >= 0);
+        expect(pageWith("계약금")).toHaveLength(1);
+        expect(pageWith("입금계좌")).toEqual(pageWith("계약금"));
+      }
+      expect(spilled).toBeGreaterThan(5); // 쪽을 넘기는 경우를 실제로 지나갔는지
+    }, 60_000);
+  }
+
+  it("결제 조건을 한도(500자)까지 적어도 끝까지 나온다", async () => {
+    const paymentTerms = `${"현장 협의 후 지급 ".repeat(45)}끝맺음`;
+    expect(paymentTerms.length).toBeGreaterThan(490);
+    expect(paymentTerms.length).toBeLessThanOrEqual(500);
+    for (const count of [14, 16, 18]) {
+      const { pages } = await pagesOf({ lineItems: materials(count, "자재"), paymentTerms });
+      expect(pages.map(textOf).join(" ")).toContain("끝맺음");
+    }
+  }, 60_000);
 });

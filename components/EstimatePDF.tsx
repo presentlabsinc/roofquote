@@ -554,17 +554,19 @@ export function EstimatePDFDoc({
         </View>
 
         {/* ─── Cost: simple or detailed ─── */}
+        {/* 표의 줄·금액 칸·결제 조건 칸은 wrap={false} — 없으면 쪽 경계에 걸린 칸이 갈라져 이름과 금액이
+            다른 쪽에 찍힌다 (2026-12-30). 새 줄·칸을 더할 때도 붙일 것 (pdf-render.test.ts 가 검사). */}
         {detailLevel === "simple" ? (
           <View style={styles.simpleSection}>
             <Text style={styles.sectionLabel}>견적 내역</Text>
             {simpleLines.map((line, i) => (
-              <View key={i} style={styles.simpleRow}>
+              <View key={i} style={styles.simpleRow} wrap={false}>
                 <Text style={styles.simpleLabel}>{line.name}</Text>
                 <Text style={styles.simpleValue}>{fmt(line.amount)}</Text>
               </View>
             ))}
             {sumRows.map((r, i) => (
-              <View key={`sum-${i}`} style={i === 0 ? styles.subtotalRow : styles.vatRow}>
+              <View key={`sum-${i}`} style={i === 0 ? styles.subtotalRow : styles.vatRow} wrap={false}>
                 <Text style={styles.subtotalLabel}>{r.label}</Text>
                 <Text style={styles.subtotalAmount}>{fmt(r.amount)}</Text>
               </View>
@@ -591,7 +593,7 @@ export function EstimatePDFDoc({
                 );
               }
               els.push(
-                <View key={`row-${i}`} style={styles.tableRow}>
+                <View key={`row-${i}`} style={styles.tableRow} wrap={false}>
                   <Text style={styles.cellName}>{line.name || ""}</Text>
                   <Text style={styles.cellSpec}>{line.spec || ""}</Text>
                   <Text style={styles.cellQty}>{line.qty || ""}</Text>
@@ -601,7 +603,7 @@ export function EstimatePDFDoc({
               return els;
             })}
             {sumRows.map((r, i) => (
-              <View key={`dsum-${i}`} style={i === 0 ? styles.subtotalRow : styles.vatRow}>
+              <View key={`dsum-${i}`} style={i === 0 ? styles.subtotalRow : styles.vatRow} wrap={false}>
                 <Text style={styles.subtotalLabel}>{r.label}</Text>
                 <Text style={styles.subtotalAmount}>{fmt(r.amount)}</Text>
               </View>
@@ -610,7 +612,7 @@ export function EstimatePDFDoc({
         )}
 
         {/* ─── Final total ─── */}
-        <View style={styles.totalRow}>
+        <View style={styles.totalRow} wrap={false}>
           <View style={styles.totalLeft}>
             <Text style={styles.totalLabel}>최종 견적 금액</Text>
             <Text style={styles.totalVatNote}>{vatNote}</Text>
@@ -619,7 +621,7 @@ export function EstimatePDFDoc({
         </View>
 
         {/* ─── Payment ─── */}
-        <View style={styles.payment}>
+        <View style={styles.payment} wrap={false}>
           {paymentStages && paymentStages.length > 1 ? (
             <View style={styles.paymentCards}>
               {paymentStages.map((s, i) => (
